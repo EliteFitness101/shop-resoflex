@@ -39,7 +39,7 @@ export const getAffiliateAdminState = createServerFn({ method: "GET" })
 
 export const reviewAffiliateApplication = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((value) => z.object({
+  .validator((value) => z.object({
     userId: z.string().uuid(),
     decision: adminDecision,
     note: z.string().max(2000).optional(),
@@ -56,7 +56,7 @@ export const reviewAffiliateApplication = createServerFn({ method: "POST" })
 
 export const reviewAffiliateCommission = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((value) => z.object({
+  .validator((value) => z.object({
     attributionId: z.string().uuid(),
     decision: z.enum(["approved", "rejected"]),
     note: z.string().max(2000).optional(),
@@ -73,7 +73,7 @@ export const reviewAffiliateCommission = createServerFn({ method: "POST" })
 
 export const reviewAffiliatePayout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((value) => z.object({
+  .validator((value) => z.object({
     requestId: z.string().uuid(),
     decision: z.enum(["approved", "rejected"]),
     note: z.string().max(2000).optional(),
@@ -90,7 +90,7 @@ export const reviewAffiliatePayout = createServerFn({ method: "POST" })
 
 export const recordAffiliatePayoutPaid = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((value) => z.object({
+  .validator((value) => z.object({
     requestId: z.string().uuid(),
     providerReference: z.string().trim().min(4).max(160),
     note: z.string().max(2000).optional(),
@@ -107,7 +107,7 @@ export const recordAffiliatePayoutPaid = createServerFn({ method: "POST" })
 
 export const resolveAffiliateRecovery = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((value) => z.object({
+  .validator((value) => z.object({
     attributionId: z.string().uuid(),
     resolution: z.enum(["recovered", "waived"]),
     note: z.string().trim().min(8).max(2000),
