@@ -7,6 +7,22 @@ const SUPABASE_URL = "https://vbqjvmnhdtdhmeeudqnn.supabase.co";
 const CATALOG_URL = `${SUPABASE_URL}/functions/v1/catalog-public/product`;
 const PAYSTACK_INIT_URL = `${SUPABASE_URL}/functions/v1/paystack-init`;
 
+function getReferralCode(): string | undefined {
+  const valid = (value: string | null) => value && /^[A-Za-z0-9_-]{3,64}$/.test(value) ? value : undefined;
+  const queryCode = valid(new URLSearchParams(window.location.search).get("ref"));
+  if (queryCode) return queryCode;
+  try {
+    const stored = window.localStorage.getItem("resofit_affiliate_ref_v1");
+    if (!stored) return undefined;
+    const parsed = JSON.parse(stored) as { code?: string; capturedAt?: number };
+    const age = Date.now() - Number(parsed.capturedAt);
+    if (age < 0 || age > 30 * 24 * 60 * 60 * 1000) return undefined;
+    return valid(parsed.code ?? null);
+  } catch {
+    return undefined;
+  }
+}
+
 type Product = {
   sku: string;
   handle: string;
@@ -64,6 +80,7 @@ function ProductPage() {
           name: name.trim(),
           phone: phone.trim(),
           address: address.trim(),
+          ref: getReferralCode(),
         }),
       });
       const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
