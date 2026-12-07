@@ -96,8 +96,9 @@ export function AffiliateAdminTab() {
         {state.payouts.length ? <ul className="divide-y divide-gold/10">
           {state.payouts.map((item) => <li key={item.id} className="py-3 flex flex-col gap-3">
             <div className="flex flex-wrap justify-between gap-2"><div><div className="font-mono text-xs">Request {item.id.slice(0,8)}… · {item.status}</div><div className="text-telemetry mt-1">Affiliate {item.user_id.slice(0,8)}… · {new Date(item.requested_at).toLocaleString()}</div></div><div className="font-mono text-gold">₦{Number(item.amount_ngn).toLocaleString()}</div></div>
+            {item.status === "on_hold" && <p className="text-xs text-amber-300">Refund or dispute hold: approval is blocked. Reject/release this request after review; the affiliate can request again only when the commission ledger is eligible.</p>}
             {["requested","on_hold"].includes(item.status) && <div className="flex flex-wrap gap-2">
-              <button disabled={busy===item.id} onClick={() => void run(item.id,()=>reviewAffiliatePayout({data:{requestId:item.id,decision:"approved",note:notes[item.id]}}),"Payout request approved for manual processing")} className="border border-emerald-500/40 px-3 py-1.5 text-xs text-emerald-300 disabled:opacity-40">Approve for manual processing</button>
+              {item.status === "requested" && <button disabled={busy===item.id} onClick={() => void run(item.id,()=>reviewAffiliatePayout({data:{requestId:item.id,decision:"approved",note:notes[item.id]}}),"Payout request approved for manual processing")} className="border border-emerald-500/40 px-3 py-1.5 text-xs text-emerald-300 disabled:opacity-40">Approve for manual processing</button>}
               <button disabled={busy===item.id} onClick={() => void run(item.id,()=>reviewAffiliatePayout({data:{requestId:item.id,decision:"rejected",note:notes[item.id]}}),"Payout request rejected")} className="border border-red-500/40 px-3 py-1.5 text-xs text-red-300 disabled:opacity-40">Reject / release hold</button>
             </div>}
             {item.status === "approved" && <div className="flex flex-col sm:flex-row gap-2">
