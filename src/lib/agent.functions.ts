@@ -23,7 +23,7 @@ export const getAgentState = createServerFn({ method: "GET" })
 
     const commissions = attributions.data ?? [];
     const roleNames = (roles.data ?? []).map((row) => row.role);
-    const isAffiliate = roleNames.includes("referrer") || roleNames.includes("ambassador");
+    const isAffiliate = (roleNames.includes("referrer") || roleNames.includes("ambassador")) && !["rejected", "suspended"].includes(application.data?.status ?? "");
     const netCommission = (item: (typeof commissions)[number]) =>
       Math.max(0, Number(item.commission_ngn ?? 0) - Number(item.reversed_commission_ngn ?? 0));
     return {
@@ -36,7 +36,7 @@ export const getAgentState = createServerFn({ method: "GET" })
       commissions,
       commissionRecordCount: commissions.length,
       recordedCommissionNGN: commissions.reduce((sum, item) => sum + netCommission(item), 0),
-      pendingCommissionNGN: commissions.filter((item) => item.status === "pending" || item.status === "disputed").reduce((sum, item) => sum + netCommission(item), 0),
+      pendingCommissionNGN: commissions.filter((item) => ["pending", "disputed", "partially_reversed"].includes(item.status)).reduce((sum, item) => sum + netCommission(item), 0),
       approvedCommissionNGN: commissions.filter((item) => item.status === "approved").reduce((sum, item) => sum + netCommission(item), 0),
       paidCommissionNGN: commissions.filter((item) => item.status === "paid").reduce((sum, item) => sum + netCommission(item), 0),
       recoveryHold: commissions.some((item) => item.status === "recovery_required"),
@@ -49,14 +49,12 @@ export const submitAffiliateApplication = createServerFn({ method: "POST" })
   .validator((value) => z.object({ note: z.string().max(1000).optional() }).parse(value))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { data: existing, error: existingError } = await supabase
-      .from("chatb2k_affiliate_applications").select("status").eq("user_id", userId).maybeSingle();
-    if (existingError) throw new Error("Unable to check your affiliate application");
-    if (existing) return { status: existing.status };
-    const { error } = await supabase.from("chatb2k_affiliate_applications").insert({
-      user_id: userId,
-      application_note: data.note?.trim() || null,
+    const { data: applicationId, error } = await supabase.rpc("chatb2k_apply_for_affiliate", {
+      p_application_note: data.note?.trim() || null,
     });
     if (error) throw new Error(error.message);
-    return { status: "pending" };
+    const { data: application, error: readError } = await supabase
+      .from("chatb2k_affiliate_applications").select("status").eq("id", applicationId).single();
+    if (readError) throw new Error("Application was submitted but its status could not be confirmed");
+    return { status: application.status };
   });
