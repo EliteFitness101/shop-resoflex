@@ -38,6 +38,7 @@ export const Route = createFileRoute("/products/$slug")({
   loader: async ({ params }) => {
     const knownSku = getSKU(params.slug);
     const lookupKey = params.slug;
+    const canonicalAlias = lookupKey.toLowerCase() === "buttgrowthb2k" ? "buttgrowth-b2k-premium" : lookupKey;
     if (!/^[A-Za-z0-9_-]{1,160}$/.test(lookupKey)) throw new Error("Invalid canonical product key");
 
     // Server-only secret key: never expose this in client code or loader data.
@@ -48,7 +49,7 @@ export const Route = createFileRoute("/products/$slug")({
     const productQuery = new URLSearchParams({
       select: "id,sku,handle,title,vendor,product_type,tags,published,variant_price,variant_inventory_qty,image_src,body_html",
       published: "eq.true",
-      or: `(sku.eq.${lookupKey},handle.eq.${lookupKey})`,
+      or: `(sku.eq.${lookupKey},handle.eq.${canonicalAlias})`,
       limit: "1",
     });
     const productResponse = await fetch(`${supabaseUrl}/rest/v1/products?${productQuery}`, { headers, cache: "no-store" });
@@ -146,7 +147,7 @@ function NotFoundSKU() {
     <div className="mx-auto max-w-lg px-4 py-20 text-center">
       <div className="text-telemetry">// SKU NOT IN CANONICAL CATALOG</div>
       <h1 className="font-display text-3xl font-bold mt-2">Unknown product.</h1>
-      <p className="text-muted-foreground mt-2 text-sm">This route is not present in the production catalog.</p>
+      <p className="text-muted-foreground mt-2 text-sm">This route is not available as a published offer in the production catalog.</p>
       <Link to="/tiers" className="inline-block mt-6"><GoldButton>See the catalog</GoldButton></Link>
     </div>
   );
