@@ -46,7 +46,7 @@ export const getAgentState = createServerFn({ method: "GET" })
 
 export const submitAffiliateApplication = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((value) => z.object({ note: z.string().max(1000).optional() }).parse(value))
+  .validator((value) => z.object({ note: z.string().max(1000).optional() }).parse(value))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { data: existing, error: existingError } = await supabase
