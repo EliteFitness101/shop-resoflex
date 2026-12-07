@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useEffect } from "react";
 import {
   Outlet,
   Link,
@@ -129,6 +130,28 @@ function RootShell({ children }: { children: React.ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("ref")?.trim();
+    if (!code || !/^[A-Za-z0-9_-]{3,64}$/.test(code)) return;
+    const key = "resofit_affiliate_ref_v1";
+    const maxAge = 30 * 24 * 60 * 60 * 1000;
+    try {
+      const stored = window.localStorage.getItem(key);
+      if (stored) {
+        const parsed = JSON.parse(stored) as { code?: string; capturedAt?: number };
+        if (
+          typeof parsed.code === "string" &&
+          /^[A-Za-z0-9_-]{3,64}$/.test(parsed.code) &&
+          typeof parsed.capturedAt === "number" &&
+          Date.now() - parsed.capturedAt >= 0 &&
+          Date.now() - parsed.capturedAt <= maxAge
+        ) return;
+      }
+      window.localStorage.setItem(key, JSON.stringify({ code, capturedAt: Date.now() }));
+    } catch {
+      // Referral capture is optional; never block storefront rendering.
+    }
+  }, []);
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
