@@ -19,7 +19,7 @@ export const getWalletState = createServerFn({ method: "GET" })
     }
     const commissions = attributions.data ?? [];
     const roleNames = (roles.data ?? []).map((row) => row.role);
-    const isAffiliate = roleNames.includes("referrer") || roleNames.includes("ambassador");
+    const isAffiliate = (roleNames.includes("referrer") || roleNames.includes("ambassador")) && !["rejected", "suspended"].includes(application.data?.status ?? "");
     const net = (item: (typeof commissions)[number]) => Math.max(0, Number(item.commission_ngn ?? 0) - Number(item.reversed_commission_ngn ?? 0));
     return {
       referralCode: profile.data?.ref_id ?? "",
