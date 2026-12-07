@@ -1,98 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect,useState } from "react";
 import { TacticalPanel } from "@/components/TacticalPanel";
-import { GoldButton } from "@/components/GoldButton";
 import { RouteHero } from "@/components/RouteHero";
-import { RouteErrorBoundary, RouteSkeleton } from "@/components/RouteFallbacks";
-import { referrals } from "@/lib/mock-data";
-import { Copy, Radio } from "lucide-react";
+import { RouteErrorBoundary,RouteSkeleton } from "@/components/RouteFallbacks";
+import { useAuth } from "@/hooks/use-auth";
+import { getAgentState } from "@/lib/agent.functions";
+import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import heroAgents from "@/assets/hero-agents.jpg";
-
-export const Route = createFileRoute("/agents")({
-  component: Agents,
-  pendingComponent: () => <RouteSkeleton rows={3} />,
-  errorComponent: ({ error, reset }) => <RouteErrorBoundary error={error} reset={reset} />,
-  head: () => ({
-    meta: [
-      { title: "Sovereign Agent Economy Network — Earn While You Build" },
-      { name: "description", content: "Unlock up to 40% commission on every referred operator with real-time tracking, instant wallet generation, and transparent outbound Paystack payouts." },
-      { property: "og:title", content: "Sovereign Agent Economy Network — Earn While You Build" },
-      { property: "og:description", content: "Unlock up to 40% commission on every referred operator with real-time tracking, instant wallet generation, and transparent outbound Paystack payouts." },
-      { property: "og:url", content: "/agents" },
-      { property: "og:image", content: heroAgents },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:image", content: heroAgents },
-    ],
-    links: [{ rel: "canonical", href: "/agents" }],
-  }),
-});
-
-function Agents() {
-  const code = "RSFX-OP-2811";
-  const link = `https://resofit.fit/?ref=${code}`;
-  return (
-    <>
-      <RouteHero
-        eyebrow="AGENT TERMINAL"
-        title="Sovereign Agent Economy"
-        subtitle="Unlock up to 40% commission on every referred operator — real-time tracking, instant wallet generation, transparent outbound Paystack payouts."
-        ctaLabel="Activate Agent Credentials"
-        ctaHref="#agent-console"
-        image={heroAgents}
-      />
-
-      <div id="agent-console" className="mx-auto max-w-6xl px-4 sm:px-6 py-12">
-        <div className="grid sm:grid-cols-3 gap-3">
-          <TacticalPanel label="TIER" status="OPERATOR">
-            <div className="font-display font-bold text-3xl text-gold">II</div>
-            <div className="text-xs text-muted-foreground mt-1">Next: SOVEREIGN @ 25 refs</div>
-          </TacticalPanel>
-          <TacticalPanel label="ACTIVE REFS">
-            <div className="font-display font-bold text-3xl text-gold">{referrals.filter(r => r.status === "active").length}</div>
-          </TacticalPanel>
-          <TacticalPanel label="LIFETIME EARNED">
-            <div className="font-display font-bold text-3xl text-gold">₦{referrals.reduce((a, r) => a + r.earningsNGN, 0).toLocaleString()}</div>
-          </TacticalPanel>
-        </div>
-
-        <TacticalPanel label="REFERRAL LINK · BROADCAST" status="LIVE" className="mt-4">
-          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-            <code className="flex-1 font-mono text-sm bg-background/60 border border-gold/15 px-3 py-2.5 truncate">{link}</code>
-            <GoldButton className="!rounded-none" onClick={() => { navigator.clipboard?.writeText(link); toast.success("Broadcast link copied"); }}>
-              <Copy className="size-4"/> Copy
-            </GoldButton>
-          </div>
-        </TacticalPanel>
-
-        <TacticalPanel label="RECRUITED OPERATORS" className="mt-4">
-          <div className="overflow-x-auto -mx-1">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-telemetry text-left">
-                  <th className="font-normal py-2 px-1">EMAIL</th>
-                  <th className="font-normal py-2 px-1">JOINED</th>
-                  <th className="font-normal py-2 px-1">EARNED</th>
-                  <th className="font-normal py-2 px-1">STATUS</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gold/10">
-                {referrals.map((r) => (
-                  <tr key={r.id} className="hover:bg-gold/5">
-                    <td className="py-3 px-1 font-mono text-xs">{r.email}</td>
-                    <td className="py-3 px-1 text-muted-foreground">{r.joinedAt}</td>
-                    <td className="py-3 px-1 text-gold font-medium">₦{r.earningsNGN.toLocaleString()}</td>
-                    <td className="py-3 px-1">
-                      <span className={`text-[10px] font-mono uppercase tracking-widest px-2 py-0.5 ${r.status === "active" ? "bg-gold/15 text-gold" : "bg-muted text-muted-foreground"}`}>
-                        <Radio className="inline size-3 mr-1" />{r.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </TacticalPanel>
-      </div>
-    </>
-  );
-}
+export const Route=createFileRoute("/agents")({component:Agents,pendingComponent:()=> <RouteSkeleton rows={3}/>,errorComponent:({error,reset})=><RouteErrorBoundary error={error} reset={reset}/>,head:()=>({meta:[{title:"Sovereign Agent Economy Network"},{name:"description",content:"Authenticated referral and commission records from the ResoFit commerce ledger."}],links:[{rel:"canonical",href:"/agents"}]})});
+function Agents(){const {user,loading}=useAuth();const [state,setState]=useState<Awaited<ReturnType<typeof getAgentState>>|null>(null);const [fetching,setFetching]=useState(false);useEffect(()=>{if(loading||!user)return;setFetching(true);getAgentState().then(setState).catch(()=>setState(null)).finally(()=>setFetching(false));},[loading,user]);if(loading||fetching)return <RouteSkeleton rows={3}/>;if(!user)return <div className="mx-auto max-w-lg px-4 py-20 text-center">Sign in to view your referral and commission records.</div>;const code=state?.referralCode??"",link=code?`https://resofit.fit/?ref=${encodeURIComponent(code)}`:"",refs=state?.referrals??[],commissions=state?.commissions??[];return <><RouteHero eyebrow="AGENT TERMINAL" title="Sovereign Agent Economy" subtitle="Authenticated referral records and commission attributions. Only ledger-backed activity is displayed." ctaLabel="View Agent Records" ctaHref="#agent-console" image={heroAgents}/><div id="agent-console" className="mx-auto max-w-6xl px-4 sm:px-6 py-12"><div className="grid sm:grid-cols-3 gap-3"><TacticalPanel label="ATTRIBUTED REFERRALS"><div className="font-display font-bold text-3xl text-gold">{refs.length}</div></TacticalPanel><TacticalPanel label="COMMISSION RECORDS"><div className="font-display font-bold text-3xl text-gold">{state?.commissionRecordCount??0}</div></TacticalPanel><TacticalPanel label="RECORDED COMMISSION AMOUNTS"><div className="font-display font-bold text-2xl text-gold">₦{(state?.recordedCommissionNGN??0).toLocaleString()}</div><div className="text-xs text-muted-foreground mt-1">Not a withdrawable wallet balance</div></TacticalPanel></div><TacticalPanel label="REFERRAL LINK" status={link?"PROFILE LINKED":"NOT CONFIGURED"} className="mt-4">{link?<div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center"><code className="flex-1 font-mono text-sm bg-background/60 border border-gold/15 px-3 py-2.5 truncate">{link}</code><button className="inline-flex items-center justify-center gap-2 border border-gold/30 px-4 py-2 text-sm text-gold" onClick={()=>{navigator.clipboard?.writeText(link);toast.success("Referral link copied");}}><Copy className="size-4"/>Copy</button></div>:<p className="text-sm text-muted-foreground">No referral code is configured on your authenticated profile.</p>}</TacticalPanel><TacticalPanel label="REFERRAL RECORDS" className="mt-4">{refs.length?<ul className="divide-y divide-gold/10">{refs.map(x=><li key={x.id} className="py-3 flex justify-between gap-3 text-sm"><span className="font-mono text-xs">Referral {x.referred_id.slice(0,8)}…</span><span className="text-muted-foreground">{new Date(x.created_at).toLocaleDateString()}</span></li>)}</ul>:<p className="text-sm text-muted-foreground">No referral records are currently attributed to this account.</p>}</TacticalPanel><TacticalPanel label="COMMISSION ATTRIBUTIONS" className="mt-4">{commissions.length?<ul className="divide-y divide-gold/10">{commissions.map(x=><li key={x.id} className="py-3 flex flex-wrap justify-between gap-3 text-sm"><span><span className="font-mono text-xs">{x.product_sku??"Commerce attribution"}</span><span className="block text-telemetry mt-1">{x.status} · {new Date(x.created_at).toLocaleDateString()}</span></span><span className="font-mono text-gold">₦{Number(x.commission_ngn??0).toLocaleString()}</span></li>)}</ul>:<p className="text-sm text-muted-foreground">No commission attribution records are available. No sample or simulated earnings are shown.</p>}</TacticalPanel></div></>;}
