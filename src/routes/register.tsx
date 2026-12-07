@@ -26,6 +26,19 @@ function Register() {
   const [password, setPassword] = useState("");
   const nav = useNavigate();
 
+  const readStoredReferralCode = () => {
+    try {
+      const raw = window.localStorage.getItem("resofit_affiliate_ref_v1");
+      if (!raw) return "";
+      const parsed = JSON.parse(raw) as { code?: string; capturedAt?: number };
+      const age = Date.now() - Number(parsed.capturedAt);
+      if (age < 0 || age > 30 * 24 * 60 * 60 * 1000) return "";
+      return typeof parsed.code === "string" && /^[A-Za-z0-9_-]{3,64}$/.test(parsed.code) ? parsed.code : "";
+    } catch {
+      return "";
+    }
+  };
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -34,7 +47,7 @@ function Register() {
       password,
       options: {
         emailRedirectTo: `${window.location.origin}/`,
-        data: { full_name: fullName, ref_code: ref || undefined },
+        data: { full_name: fullName, ref_code: (ref || readStoredReferralCode()) || undefined },
       },
     });
     setBusy(false);
