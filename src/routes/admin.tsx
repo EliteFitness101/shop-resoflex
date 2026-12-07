@@ -6,7 +6,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { checkIsAdmin, adminUploadFile, registerTemplate, listTemplates } from "@/lib/admin.functions";
 import { listProducts, upsertProductImage } from "@/lib/products.functions";
 import { toast } from "sonner";
-import { Lock, Upload, ImageIcon, FileText, Dumbbell, Loader2 } from "lucide-react";
+import { Lock, Upload, ImageIcon, FileText, Dumbbell, Loader2, Users } from "lucide-react";
+import { AffiliateAdminTab } from "@/components/admin/AffiliateAdminTab";
 
 export const Route = createFileRoute("/admin")({
   component: Admin,
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/admin")({
   }),
 });
 
-type Tab = "products" | "meals" | "workouts";
+type Tab = "products" | "meals" | "workouts" | "affiliates";
 
 async function fileToBase64(f: File): Promise<string> {
   const buf = await f.arrayBuffer();
@@ -90,6 +91,7 @@ function Admin() {
           ["products", "Products", ImageIcon],
           ["meals", "Meal templates", FileText],
           ["workouts", "Workout templates", Dumbbell],
+          ["affiliates", "Affiliates", Users],
         ] as const).map(([k, label, Icon]) => (
           <button
             key={k}
@@ -108,6 +110,7 @@ function Admin() {
         {tab === "products" && <ProductsTab products={products} onChange={reload} />}
         {tab === "meals" && <TemplatesTab kind="meal" products={products} list={templates.meals} onChange={reload} />}
         {tab === "workouts" && <TemplatesTab kind="workout" products={products} list={templates.workouts} onChange={reload} />}
+        {tab === "affiliates" && <AffiliateAdminTab />}
       </div>
     </div>
   );

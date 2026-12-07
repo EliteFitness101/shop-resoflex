@@ -38,6 +38,7 @@ export const Route = createFileRoute("/products/$slug")({
   loader: async ({ params }) => {
     const knownSku = getSKU(params.slug);
     const lookupKey = params.slug;
+    const canonicalAlias = lookupKey.toLowerCase() === "buttgrowthb2k" ? "buttgrowth-b2k-premium" : lookupKey;
     if (!/^[A-Za-z0-9_-]{1,160}$/.test(lookupKey)) throw new Error("Invalid canonical product key");
 
     // Server-only secret key: never expose this in client code or loader data.
@@ -48,7 +49,7 @@ export const Route = createFileRoute("/products/$slug")({
     const productQuery = new URLSearchParams({
       select: "id,sku,handle,title,vendor,product_type,tags,published,variant_price,variant_inventory_qty,image_src,body_html",
       published: "eq.true",
-      or: `(sku.eq.${lookupKey},handle.eq.${lookupKey})`,
+      or: `(sku.eq.${lookupKey},handle.eq.${canonicalAlias})`,
       limit: "1",
     });
     const productResponse = await fetch(`${supabaseUrl}/rest/v1/products?${productQuery}`, { headers, cache: "no-store" });
@@ -146,7 +147,7 @@ function NotFoundSKU() {
     <div className="mx-auto max-w-lg px-4 py-20 text-center">
       <div className="text-telemetry">// SKU NOT IN CANONICAL CATALOG</div>
       <h1 className="font-display text-3xl font-bold mt-2">Unknown product.</h1>
-      <p className="text-muted-foreground mt-2 text-sm">This route is not present in the production catalog.</p>
+      <p className="text-muted-foreground mt-2 text-sm">This route is not available as a published offer in the production catalog.</p>
       <Link to="/tiers" className="inline-block mt-6"><GoldButton>See the catalog</GoldButton></Link>
     </div>
   );
@@ -206,6 +207,7 @@ function ProductRoute() {
       <div className="mt-4 grid md:grid-cols-2 gap-8">
         <div className="reso-card glass-panel rounded-[1.5rem] overflow-hidden aspect-square relative bg-black/30">
           {!heroImage && <><div className="absolute inset-0" style={{ backgroundImage: "linear-gradient(135deg, oklch(0.2 0.04 60), oklch(0.78 0.09 65))" }} /><div className="absolute inset-0 telemetry-grid opacity-40 mix-blend-overlay" /></>}
+          {activeImage && <img src={activeImage} alt={`${name} product image`} className="absolute inset-0 size-full object-contain p-4" loading="eager" decoding="async" />}
           {images.length > 1 && <div aria-label="Product image gallery" className="reso-gallery-rail absolute bottom-4 right-4 flex max-w-[80%] snap-x snap-mandatory gap-2 overflow-x-auto rounded-2xl border border-gold/20 bg-black/55 p-2 backdrop-blur-xl">{images.slice(0, 6).map((image, index) => <button key={`${image}-${index}`} type="button" onClick={() => setActiveImage(image)} aria-label={`View product image ${index + 1}`} aria-pressed={activeImage === image} className={`shrink-0 snap-start overflow-hidden rounded-xl border ${activeImage === image ? "border-gold shadow-gold" : "border-white/20"}`}><img src={image} alt={`${name} image ${index + 1}`} className="size-12 object-cover sm:size-14" loading={index === 0 ? "eager" : "lazy"} decoding="async" /></button>)}</div>}
           <div className="absolute bottom-4 left-4"><div className="text-telemetry">// CANONICAL SKU {canonical.sku}</div>{sku.badge && <div className="text-[10px] font-mono uppercase tracking-widest text-gold mt-1">{sku.badge}</div>}</div>
         </div>
