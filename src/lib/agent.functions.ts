@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 type CommissionRow = { amount_ngn: number | string; created_at: string };
 
@@ -14,13 +15,21 @@ export const getAgentState = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
-    const [{ data: profile, error: profileError }, { data: referredProfiles, error: referralsError }] =
+    const [{ data: profile, error: profileError }, { data: referredProfiles, count: referralCount, error: referralsError }] =
       await Promise.all([
         supabase.from("profiles").select("wallet_balance_ngn, referral_code").eq("id", userId).maybeSingle(),
-        supabase.from("profiles").select("id, email, created_at").eq("referred_by", userId).order("created_at", { ascending: false }),
+        // Profiles RLS intentionally limits ordinary users to their own row.
+        // The service-role read is narrowly constrained to this authenticated user's referral ID.
+        supabaseAdmin
+          .from("profiles")
+          .select("id, email, created_at", { count: "exact" })
+          .eq("referred_by", userId)
+          .order("created_at", { ascending: false })
+          .limit(100),
       ]);
 
     if (profileError) throw new Error(`Agent profile lookup failed: ${profileError.message}`);
+    if (!profile) throw new Error("Agent profile is unavailable for this account.");
     if (referralsError) throw new Error(`Referral records lookup failed: ${referralsError.message}`);
 
     const commissions: CommissionRow[] = [];
@@ -40,10 +49,10 @@ export const getAgentState = createServerFn({ method: "GET" })
     }
 
     return {
-      referralCode: profile?.referral_code ?? "",
-      referralCount: referredProfiles?.length ?? 0,
+      referralCode: profile.referral_code ?? "",
+      referralCount: referralCount ?? 0,
       lifetimeCommission: commissions.reduce((sum, row) => sum + Number(row.amount_ngn), 0),
-      walletBalance: Number(profile?.wallet_balance_ngn ?? 0),
+      walletBalance: Number(profile.wallet_balance_ngn ?? 0),
       referrals: (referredProfiles ?? []).map((row) => ({
         id: row.id,
         email: maskEmail(row.email),
