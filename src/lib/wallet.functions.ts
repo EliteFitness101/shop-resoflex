@@ -2,65 +2,76 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
-type WalletLedgerRow = { amount_ngn: number | string; kind: string; created_at: string };
+type AttributionRow = {
+  id: string;
+  commission_ngn: number | string;
+  reversed_commission_ngn: number | string;
+  created_at: string;
+  status: string;
+};
 
 export const getWalletState = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
-
-    const [{ data: profile, error: profileError }, { count: referralCount, error: referralError }] =
-      await Promise.all([
-        supabase.from("profiles").select("wallet_balance_ngn, referral_code").eq("id", userId).maybeSingle(),
-        supabaseAdmin.from("profiles").select("id", { count: "exact", head: true }).eq("referred_by", userId),
-      ]);
+    // The production database contract uses profiles.ref_id and text profiles.referred_by.
+    // Its commission source is chatb2k_referral_attributions, not wallet_transactions.
+    const db = supabase as any;
+    const adminDb = supabaseAdmin as any;
+    const [{ data: profile, error: profileError }] = await Promise.all([
+      db.from("profiles").select("ref_id").eq("id", userId).maybeSingle(),
+    ]);
 
     if (profileError) throw new Error(`Wallet profile lookup failed: ${profileError.message}`);
     if (!profile) throw new Error("Wallet profile is unavailable for this account.");
+
+    const referralCode = String(profile.ref_id ?? "");
+    const { count: referralCount, error: referralError } = await adminDb
+      .from("profiles")
+      .select("id", { count: "exact", head: true })
+      .eq("referred_by", referralCode);
     if (referralError) throw new Error(`Referral count lookup failed: ${referralError.message}`);
 
-    // Aggregate the complete ledger in bounded pages; the UI transaction list remains limited.
-    const ledger: WalletLedgerRow[] = [];
+    const ledger: AttributionRow[] = [];
     const pageSize = 1000;
     for (let offset = 0; ; offset += pageSize) {
-      const { data, error } = await supabase
-        .from("wallet_transactions")
-        .select("amount_ngn, kind, created_at")
-        .eq("user_id", userId)
+      const { data, error } = await db
+        .from("chatb2k_referral_attributions")
+        .select("id, commission_ngn, reversed_commission_ngn, created_at, status")
+        .eq("referrer_id", userId)
         .order("created_at", { ascending: true })
         .range(offset, offset + pageSize - 1);
-      if (error) throw new Error(`Wallet ledger lookup failed: ${error.message}`);
-      const page = (data ?? []) as WalletLedgerRow[];
+      if (error) throw new Error(`Commission attribution lookup failed: ${error.message}`);
+      const page = (data ?? []) as AttributionRow[];
       ledger.push(...page);
       if (page.length < pageSize) break;
     }
 
+    const netCommission = (row: AttributionRow) =>
+      Math.max(0, Number(row.commission_ngn) - Number(row.reversed_commission_ngn ?? 0));
     const now = new Date();
     const thisMonth = ledger
-      .filter((t) => {
-        const date = new Date(t.created_at);
-        const isEarning = t.kind === "commission" || t.kind === "bonus";
-        return isEarning && date.getUTCFullYear() === now.getUTCFullYear() && date.getUTCMonth() === now.getUTCMonth();
+      .filter((row) => {
+        const date = new Date(row.created_at);
+        return date.getUTCFullYear() === now.getUTCFullYear() && date.getUTCMonth() === now.getUTCMonth();
       })
-      .reduce((sum, t) => sum + Number(t.amount_ngn), 0);
-    const allTime = ledger
-      .filter((t) => t.kind === "commission" || t.kind === "bonus")
-      .reduce((sum, t) => sum + Number(t.amount_ngn), 0);
-
-    const { data: transactions, error: transactionsError } = await supabase
-      .from("wallet_transactions")
-      .select("*")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(50);
-    if (transactionsError) throw new Error(`Recent wallet transactions lookup failed: ${transactionsError.message}`);
+      .reduce((sum, row) => sum + netCommission(row), 0);
+    const allTime = ledger.reduce((sum, row) => sum + netCommission(row), 0);
 
     return {
-      balance: Number(profile.wallet_balance_ngn ?? 0),
-      referralCode: profile.referral_code ?? "",
+      // The production schema has no authoritative withdrawable-balance field or wallet ledger.
+      // Do not synthesize an available balance from commission attribution records.
+      balance: null as number | null,
+      referralCode,
       thisMonth,
       allTime,
-      transactions: transactions ?? [],
+      transactions: ledger.slice().sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 50).map((row) => ({
+        id: row.id,
+        amount_ngn: netCommission(row),
+        kind: "commission",
+        note: row.status,
+        created_at: row.created_at,
+      })),
       referralCount: referralCount ?? 0,
     };
   });

@@ -2,60 +2,63 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
-type CommissionRow = { amount_ngn: number | string; created_at: string };
-
-function maskEmail(email: string | null): string {
-  if (!email) return "Operator";
-  const [local, domain] = email.split("@");
-  if (!domain) return "Operator";
-  return `${local.slice(0, 2)}***@${domain}`;
-}
+type AttributionRow = {
+  commission_ngn: number | string;
+  reversed_commission_ngn: number | string;
+};
 
 export const getAgentState = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
-    const [{ data: profile, error: profileError }, { data: referredProfiles, count: referralCount, error: referralsError }] =
-      await Promise.all([
-        supabase.from("profiles").select("wallet_balance_ngn, referral_code").eq("id", userId).maybeSingle(),
-        // Profiles RLS intentionally limits ordinary users to their own row.
-        // The service-role read is narrowly constrained to this authenticated user's referral ID.
-        supabaseAdmin
-          .from("profiles")
-          .select("id, email, created_at", { count: "exact" })
-          .eq("referred_by", userId)
-          .order("created_at", { ascending: false })
-          .limit(100),
-      ]);
+    const db = supabase as any;
+    const adminDb = supabaseAdmin as any;
+
+    const { data: profile, error: profileError } = await db
+      .from("profiles")
+      .select("ref_id")
+      .eq("id", userId)
+      .maybeSingle();
 
     if (profileError) throw new Error(`Agent profile lookup failed: ${profileError.message}`);
     if (!profile) throw new Error("Agent profile is unavailable for this account.");
+
+    const referralCode = String(profile.ref_id ?? "");
+    const { data: referredProfiles, count: referralCount, error: referralsError } = await adminDb
+      .from("profiles")
+      .select("id, full_name, created_at", { count: "exact" })
+      .eq("referred_by", referralCode)
+      .order("created_at", { ascending: false })
+      .limit(100);
+
     if (referralsError) throw new Error(`Referral records lookup failed: ${referralsError.message}`);
 
-    const commissions: CommissionRow[] = [];
+    const commissions: AttributionRow[] = [];
     const pageSize = 1000;
     for (let offset = 0; ; offset += pageSize) {
-      const { data, error } = await supabase
-        .from("wallet_transactions")
-        .select("amount_ngn, created_at")
-        .eq("user_id", userId)
-        .eq("kind", "commission")
-        .order("created_at", { ascending: true })
+      const { data, error } = await db
+        .from("chatb2k_referral_attributions")
+        .select("commission_ngn, reversed_commission_ngn")
+        .eq("referrer_id", userId)
         .range(offset, offset + pageSize - 1);
-      if (error) throw new Error(`Agent commission ledger lookup failed: ${error.message}`);
-      const page = (data ?? []) as CommissionRow[];
+      if (error) throw new Error(`Agent commission attribution lookup failed: ${error.message}`);
+      const page = (data ?? []) as AttributionRow[];
       commissions.push(...page);
       if (page.length < pageSize) break;
     }
 
     return {
-      referralCode: profile.referral_code ?? "",
+      referralCode,
       referralCount: referralCount ?? 0,
-      lifetimeCommission: commissions.reduce((sum, row) => sum + Number(row.amount_ngn), 0),
-      walletBalance: Number(profile.wallet_balance_ngn ?? 0),
-      referrals: (referredProfiles ?? []).map((row) => ({
+      lifetimeCommission: commissions.reduce(
+        (sum, row) => sum + Math.max(0, Number(row.commission_ngn) - Number(row.reversed_commission_ngn ?? 0)),
+        0,
+      ),
+      // No withdrawable-balance ledger or profile balance exists in the live schema.
+      walletBalance: null as number | null,
+      referrals: (referredProfiles ?? []).map((row: { id: string; full_name: string | null; created_at: string }) => ({
         id: row.id,
-        email: maskEmail(row.email),
+        accountLabel: `Member · ${row.id.slice(0, 8)}`,
         joinedAt: row.created_at,
       })),
     };

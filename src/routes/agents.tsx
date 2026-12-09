@@ -78,11 +78,11 @@ function Agents() {
               <TacticalPanel label="VERIFIED REFERRALS">
                 <div className="font-display font-bold text-3xl text-gold">{state.referralCount.toLocaleString()}</div>
               </TacticalPanel>
-              <TacticalPanel label="LIFETIME COMMISSIONS">
+              <TacticalPanel label="RECORDED COMMISSIONS">
                 <div className="font-display font-bold text-3xl text-gold">₦{state.lifetimeCommission.toLocaleString()}</div>
               </TacticalPanel>
               <TacticalPanel label="WALLET BALANCE">
-                <div className="font-display font-bold text-3xl text-gold">₦{state.walletBalance.toLocaleString()}</div>
+                <div className="font-display font-bold text-xl text-gold">{state.walletBalance === null ? "NOT RECONCILED" : `₦${state.walletBalance.toLocaleString()}`}</div><p className="mt-1 text-[10px] text-muted-foreground">No withdrawable-balance ledger is published.</p>
               </TacticalPanel>
             </div>
 
@@ -118,7 +118,7 @@ function Agents() {
                     <tbody className="divide-y divide-gold/10">
                       {state.referrals.map((referral) => (
                         <tr key={referral.id}>
-                          <td className="py-3 px-1 font-mono text-xs">{referral.email}</td>
+                          <td className="py-3 px-1 font-mono text-xs">{referral.accountLabel}</td>
                           <td className="py-3 px-1 text-muted-foreground">{new Date(referral.joinedAt).toLocaleDateString()}</td>
                           <td className="py-3 px-1"><span className="text-[10px] font-mono uppercase tracking-widest text-gold"><Radio className="inline size-3 mr-1" />Referred</span></td>
                         </tr>
