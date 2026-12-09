@@ -15,6 +15,7 @@ export const getWalletState = createServerFn({ method: "GET" })
       ]);
 
     if (profileError) throw new Error(`Wallet profile lookup failed: ${profileError.message}`);
+    if (!profile) throw new Error("Wallet profile is unavailable for this account.");
     if (referralError) throw new Error(`Referral count lookup failed: ${referralError.message}`);
 
     // Aggregate the complete ledger in bounded pages; the UI transaction list remains limited.
@@ -51,8 +52,8 @@ export const getWalletState = createServerFn({ method: "GET" })
     if (transactionsError) throw new Error(`Recent wallet transactions lookup failed: ${transactionsError.message}`);
 
     return {
-      balance: Number(profile?.wallet_balance_ngn ?? 0),
-      referralCode: profile?.referral_code ?? "",
+      balance: Number(profile.wallet_balance_ngn ?? 0),
+      referralCode: profile.referral_code ?? "",
       thisMonth,
       allTime,
       transactions: transactions ?? [],
