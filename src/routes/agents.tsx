@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { TacticalPanel } from "@/components/TacticalPanel";
 import { GoldButton } from "@/components/GoldButton";
 import { RouteHero } from "@/components/RouteHero";
 import { RouteErrorBoundary, RouteSkeleton } from "@/components/RouteFallbacks";
-import { referrals } from "@/lib/mock-data";
+import { useAuth } from "@/hooks/use-auth";
+import { getAgentState } from "@/lib/agent.functions";
 import { Copy, Radio } from "lucide-react";
 import { toast } from "sonner";
 import heroAgents from "@/assets/hero-agents.jpg";
@@ -14,84 +16,121 @@ export const Route = createFileRoute("/agents")({
   errorComponent: ({ error, reset }) => <RouteErrorBoundary error={error} reset={reset} />,
   head: () => ({
     meta: [
-      { title: "Sovereign Agent Economy Network — Earn While You Build" },
-      { name: "description", content: "Unlock up to 40% commission on every referred operator with real-time tracking, instant wallet generation, and transparent outbound Paystack payouts." },
-      { property: "og:title", content: "Sovereign Agent Economy Network — Earn While You Build" },
-      { property: "og:description", content: "Unlock up to 40% commission on every referred operator with real-time tracking, instant wallet generation, and transparent outbound Paystack payouts." },
-      { property: "og:url", content: "/agents" },
-      { property: "og:image", content: heroAgents },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:image", content: heroAgents },
+      { title: "ResoFlex Agent Network" },
+      { name: "description", content: "View your verified referrals and commission ledger." },
+      { name: "robots", content: "noindex,nofollow" },
     ],
-    links: [{ rel: "canonical", href: "/agents" }],
   }),
 });
 
 function Agents() {
-  const code = "RSFX-OP-2811";
-  const link = `https://resofit.fit/?ref=${code}`;
+  const { user, loading } = useAuth();
+  const [state, setState] = useState<Awaited<ReturnType<typeof getAgentState>> | null>(null);
+  const [fetching, setFetching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async () => {
+    setFetching(true);
+    setError(null);
+    try {
+      setState(await getAgentState());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to load agent records.");
+    } finally {
+      setFetching(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!loading && user) void load();
+  }, [loading, user]);
+
+  const link = state?.referralCode && typeof window !== "undefined"
+    ? `${window.location.origin}/register?ref=${encodeURIComponent(state.referralCode)}`
+    : "";
+
+  if (loading) return <RouteSkeleton rows={3} />;
+  if (!user) return <div className="p-10 max-w-md mx-auto text-center">Sign in to view your agent dashboard.</div>;
+
   return (
     <>
       <RouteHero
-        eyebrow="AGENT TERMINAL"
-        title="Sovereign Agent Economy"
-        subtitle="Unlock up to 40% commission on every referred operator — real-time tracking, instant wallet generation, transparent outbound Paystack payouts."
-        ctaLabel="Activate Agent Credentials"
+        eyebrow="AGENT NETWORK"
+        title="Your Referral Dashboard"
+        subtitle="Review referrals and commission totals recorded against your authenticated account."
+        ctaLabel="View referrals"
         ctaHref="#agent-console"
         image={heroAgents}
       />
-
       <div id="agent-console" className="mx-auto max-w-6xl px-4 sm:px-6 py-12">
-        <div className="grid sm:grid-cols-3 gap-3">
-          <TacticalPanel label="TIER" status="OPERATOR">
-            <div className="font-display font-bold text-3xl text-gold">II</div>
-            <div className="text-xs text-muted-foreground mt-1">Next: SOVEREIGN @ 25 refs</div>
-          </TacticalPanel>
-          <TacticalPanel label="ACTIVE REFS">
-            <div className="font-display font-bold text-3xl text-gold">{referrals.filter(r => r.status === "active").length}</div>
-          </TacticalPanel>
-          <TacticalPanel label="LIFETIME EARNED">
-            <div className="font-display font-bold text-3xl text-gold">₦{referrals.reduce((a, r) => a + r.earningsNGN, 0).toLocaleString()}</div>
-          </TacticalPanel>
-        </div>
-
-        <TacticalPanel label="REFERRAL LINK · BROADCAST" status="LIVE" className="mt-4">
-          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-            <code className="flex-1 font-mono text-sm bg-background/60 border border-gold/15 px-3 py-2.5 truncate">{link}</code>
-            <GoldButton className="!rounded-none" onClick={() => { navigator.clipboard?.writeText(link); toast.success("Broadcast link copied"); }}>
-              <Copy className="size-4"/> Copy
-            </GoldButton>
+        {error && (
+          <div role="alert" className="mb-4 border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
+            <p>Agent records are currently unavailable. No sample figures are displayed.</p>
+            <p className="mt-1 text-xs text-muted-foreground">{error}</p>
+            <GoldButton className="mt-3" onClick={() => void load()}>Retry</GoldButton>
           </div>
-        </TacticalPanel>
+        )}
+        {fetching && !state ? (
+          <RouteSkeleton rows={3} />
+        ) : state ? (
+          <>
+            <div className="grid sm:grid-cols-3 gap-3">
+              <TacticalPanel label="VERIFIED REFERRALS">
+                <div className="font-display font-bold text-3xl text-gold">{state.referralCount.toLocaleString()}</div>
+              </TacticalPanel>
+              <TacticalPanel label="LIFETIME COMMISSIONS">
+                <div className="font-display font-bold text-3xl text-gold">₦{state.lifetimeCommission.toLocaleString()}</div>
+              </TacticalPanel>
+              <TacticalPanel label="WALLET BALANCE">
+                <div className="font-display font-bold text-3xl text-gold">₦{state.walletBalance.toLocaleString()}</div>
+              </TacticalPanel>
+            </div>
 
-        <TacticalPanel label="RECRUITED OPERATORS" className="mt-4">
-          <div className="overflow-x-auto -mx-1">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-telemetry text-left">
-                  <th className="font-normal py-2 px-1">EMAIL</th>
-                  <th className="font-normal py-2 px-1">JOINED</th>
-                  <th className="font-normal py-2 px-1">EARNED</th>
-                  <th className="font-normal py-2 px-1">STATUS</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gold/10">
-                {referrals.map((r) => (
-                  <tr key={r.id} className="hover:bg-gold/5">
-                    <td className="py-3 px-1 font-mono text-xs">{r.email}</td>
-                    <td className="py-3 px-1 text-muted-foreground">{r.joinedAt}</td>
-                    <td className="py-3 px-1 text-gold font-medium">₦{r.earningsNGN.toLocaleString()}</td>
-                    <td className="py-3 px-1">
-                      <span className={`text-[10px] font-mono uppercase tracking-widest px-2 py-0.5 ${r.status === "active" ? "bg-gold/15 text-gold" : "bg-muted text-muted-foreground"}`}>
-                        <Radio className="inline size-3 mr-1" />{r.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </TacticalPanel>
+            <TacticalPanel label="PERSONAL REFERRAL LINK" status={link ? "AVAILABLE" : "NOT SET"} className="mt-4">
+              {link ? (
+                <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+                  <code className="flex-1 font-mono text-sm bg-background/60 border border-gold/15 px-3 py-2.5 truncate">{link}</code>
+                  <GoldButton className="!rounded-none" onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(link);
+                      toast.success("Referral link copied");
+                    } catch {
+                      toast.error("Unable to copy referral link");
+                    }
+                  }}>
+                    <Copy className="size-4" /> Copy
+                  </GoldButton>
+                </div>
+              ) : <p className="text-sm text-muted-foreground">No referral code is assigned to this account.</p>}
+            </TacticalPanel>
+
+            <TacticalPanel label="REFERRED ACCOUNTS" className="mt-4">
+              {!state.referrals.length ? (
+                <p className="text-xs text-muted-foreground">No referred accounts are recorded yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead><tr className="text-telemetry text-left">
+                      <th className="font-normal py-2 px-1">ACCOUNT</th>
+                      <th className="font-normal py-2 px-1">JOINED</th>
+                      <th className="font-normal py-2 px-1">RECORD</th>
+                    </tr></thead>
+                    <tbody className="divide-y divide-gold/10">
+                      {state.referrals.map((referral) => (
+                        <tr key={referral.id}>
+                          <td className="py-3 px-1 font-mono text-xs">{referral.email}</td>
+                          <td className="py-3 px-1 text-muted-foreground">{new Date(referral.joinedAt).toLocaleDateString()}</td>
+                          <td className="py-3 px-1"><span className="text-[10px] font-mono uppercase tracking-widest text-gold"><Radio className="inline size-3 mr-1" />Referred</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </TacticalPanel>
+            <p className="mt-4 text-xs text-muted-foreground">Referral records and commission totals are read from your authenticated account. Per-referral commission attribution is not shown because the current schema does not expose a verified referral-to-commission link.</p>
+          </>
+        ) : !error ? <RouteSkeleton rows={3} /> : null}
       </div>
     </>
   );
