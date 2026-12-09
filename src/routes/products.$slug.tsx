@@ -147,7 +147,8 @@ function NotFoundSKU() {
 function ProductRoute() {
   const { sku, canonical, images, heroImage, recommendation } = Route.useLoaderData();
   const [activeImage, setActiveImage] = useState<string | null>(heroImage);
-  useEffect(() => setActiveImage(heroImage), [heroImage]);
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => { setActiveImage(heroImage); setImageFailed(false); }, [heroImage]);
   const [qty, setQty] = useState(1);
   const [email, setEmail] = useState("");
   const [checkingOut, setCheckingOut] = useState(false);
@@ -197,8 +198,8 @@ function ProductRoute() {
       <Link to="/tiers" className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground hover:text-gold">← Catalog</Link>
       <div className="mt-4 grid md:grid-cols-2 gap-8">
         <div className="reso-card glass-panel rounded-[1.5rem] overflow-hidden aspect-square relative bg-black/30">
-          {!heroImage && <><div className="absolute inset-0" style={{ backgroundImage: "linear-gradient(135deg, oklch(0.2 0.04 60), oklch(0.78 0.09 65))" }} /><div className="absolute inset-0 telemetry-grid opacity-40 mix-blend-overlay" /></>}
-          {images.length > 1 && <div aria-label="Product image gallery" className="reso-gallery-rail absolute bottom-4 right-4 flex max-w-[80%] snap-x snap-mandatory gap-2 overflow-x-auto rounded-2xl border border-gold/20 bg-black/55 p-2 backdrop-blur-xl">{images.slice(0, 6).map((image, index) => <button key={`${image}-${index}`} type="button" onClick={() => setActiveImage(image)} aria-label={`View product image ${index + 1}`} aria-pressed={activeImage === image} className={`shrink-0 snap-start overflow-hidden rounded-xl border ${activeImage === image ? "border-gold shadow-gold" : "border-white/20"}`}><img src={image} alt={`${name} image ${index + 1}`} className="size-12 object-cover sm:size-14" loading={index === 0 ? "eager" : "lazy"} decoding="async" /></button>)}</div>}
+          {activeImage && !imageFailed ? <img src={activeImage} alt={name} className="absolute inset-0 h-full w-full object-cover" loading="eager" decoding="async" onError={() => setImageFailed(true)} /> : <><div className="absolute inset-0" style={{ backgroundImage: "linear-gradient(135deg, oklch(0.2 0.04 60), oklch(0.78 0.09 65))" }} /><div className="absolute inset-0 telemetry-grid opacity-40 mix-blend-overlay" /><div className="absolute inset-x-4 top-1/2 -translate-y-1/2 text-center text-[10px] font-mono uppercase tracking-widest text-muted-foreground">{imageFailed ? "Product image temporarily unavailable" : "Product image pending"}</div></>}
+          {images.length > 1 && <div aria-label="Product image gallery" className="reso-gallery-rail absolute bottom-4 right-4 flex max-w-[80%] snap-x snap-mandatory gap-2 overflow-x-auto rounded-2xl border border-gold/20 bg-black/55 p-2 backdrop-blur-xl">{images.slice(0, 6).map((image, index) => <button key={`${image}-${index}`} type="button" onClick={() => { setActiveImage(image); setImageFailed(false); }} aria-label={`View product image ${index + 1}`} aria-pressed={activeImage === image} className={`shrink-0 snap-start overflow-hidden rounded-xl border ${activeImage === image ? "border-gold shadow-gold" : "border-white/20"}`}><img src={image} alt={`${name} image ${index + 1}`} className="size-12 object-cover sm:size-14" loading={index === 0 ? "eager" : "lazy"} decoding="async" /></button>)}</div>}
           <div className="absolute bottom-4 left-4"><div className="text-telemetry">// CANONICAL SKU {canonical.sku}</div>{sku.badge && <div className="text-[10px] font-mono uppercase tracking-widest text-gold mt-1">{sku.badge}</div>}</div>
         </div>
 
