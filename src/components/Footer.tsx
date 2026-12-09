@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 export function Footer() {
   return (
     <footer className="mt-24 border-t border-gold/10 pt-12 pb-28 md:pb-12">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 grid gap-10 sm:grid-cols-2 md:grid-cols-4">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 grid gap-10 sm:grid-cols-2 md:grid-cols-3">
         <div>
           <div className="flex items-center gap-2 mb-3">
             <span className="size-7 rounded bg-gradient-gold grid place-items-center text-primary-foreground font-display font-black text-sm">R</span>
@@ -28,7 +28,6 @@ export function Footer() {
         {[
           { title: "Ecosystem", links: [["Shop","/shop"],["Meal Plans","/meals"],["Elite","/elite"],["Agents","/agents"]] },
           { title: "Operator", links: [["Wallet","/wallet"],["Settings","/settings"],["Login","/login"],["Register","/register"]] },
-          { title: "Command", links: [["Admin","/admin"],["Blueprint","/elite"]] },
         ].map((col) => (
           <div key={col.title}>
             <div className="text-telemetry mb-3">{col.title}</div>
