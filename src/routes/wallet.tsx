@@ -7,7 +7,7 @@ import { RouteErrorBoundary, RouteSkeleton } from "@/components/RouteFallbacks";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
 import { getWalletState } from "@/lib/wallet.functions";
-import { ArrowDownToLine, ArrowUpRight, Share2 } from "lucide-react";
+import { ArrowUpRight, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import heroWallet from "@/assets/hero-wallet.jpg";
 
@@ -92,7 +92,7 @@ function Wallet() {
           <div className="absolute inset-0 telemetry-grid opacity-20" />
           <div className="relative">
             <div className="text-telemetry">AVAILABLE BALANCE</div>
-            <div className="font-display font-bold text-5xl sm:text-6xl text-gold mt-2">₦{balance.toLocaleString()}</div>
+            <div className="font-display font-bold text-3xl sm:text-4xl text-gold mt-2">{balance === null ? "NOT RECONCILED" : `₦${balance.toLocaleString()}`}</div>
             <div className="mt-6 flex flex-wrap gap-3">
               <GoldButton className="!rounded-none" onClick={() => toast.info("Withdrawal availability must be confirmed with support before payout.")}>
                 <ArrowDownToLine className="size-4" /> Withdraw
@@ -106,8 +106,8 @@ function Wallet() {
           </div>
         </div>
         <div className="grid sm:grid-cols-3 gap-3 mt-4">
-          <TacticalPanel label="THIS MONTH"><div className="font-display font-bold text-2xl text-gold">₦{state.thisMonth.toLocaleString()}</div></TacticalPanel>
-          <TacticalPanel label="ALL-TIME"><div className="font-display font-bold text-2xl text-gold">₦{state.allTime.toLocaleString()}</div></TacticalPanel>
+          <TacticalPanel label="RECORDED THIS MONTH"><div className="font-display font-bold text-2xl text-gold">₦{state.thisMonth.toLocaleString()}</div></TacticalPanel>
+          <TacticalPanel label="RECORDED TOTAL"><div className="font-display font-bold text-2xl text-gold">₦{state.allTime.toLocaleString()}</div></TacticalPanel>
           <TacticalPanel label="REFERRED ACCOUNTS"><div className="font-display font-bold text-2xl text-gold">{state.referralCount.toLocaleString()}</div></TacticalPanel>
         </div>
         <TacticalPanel label="COMMISSION LEDGER" status="LIVE" className="mt-4">
@@ -127,7 +127,7 @@ function Wallet() {
             </ul>
           )}
         </TacticalPanel>
-        <div className="mt-6 text-xs text-muted-foreground">Wallet figures are derived from the authenticated profile and transaction ledger. Commission credits are recorded when the referral attribution process posts a ledger transaction.<ArrowUpRight className="size-3 inline ml-1" /></div>
+        <div className="mt-6 text-xs text-muted-foreground">Commission totals reflect recorded referral attributions net of recorded reversals. A withdrawable balance is not asserted until a payout ledger is available.<ArrowUpRight className="size-3 inline ml-1" /></div>
       </div>
     </>
   );
