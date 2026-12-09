@@ -39,10 +39,13 @@ export const getWalletState = createServerFn({ method: "GET" })
     const thisMonth = ledger
       .filter((t) => {
         const date = new Date(t.created_at);
-        return date.getUTCFullYear() === now.getUTCFullYear() && date.getUTCMonth() === now.getUTCMonth();
+        const isEarning = t.kind === "commission" || t.kind === "bonus";
+        return isEarning && date.getUTCFullYear() === now.getUTCFullYear() && date.getUTCMonth() === now.getUTCMonth();
       })
       .reduce((sum, t) => sum + Number(t.amount_ngn), 0);
-    const allTime = ledger.reduce((sum, t) => sum + Number(t.amount_ngn), 0);
+    const allTime = ledger
+      .filter((t) => t.kind === "commission" || t.kind === "bonus")
+      .reduce((sum, t) => sum + Number(t.amount_ngn), 0);
 
     const { data: transactions, error: transactionsError } = await supabase
       .from("wallet_transactions")
