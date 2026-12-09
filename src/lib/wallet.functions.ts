@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 type AttributionRow = {
   id: string;
@@ -16,6 +17,7 @@ export const getWalletState = createServerFn({ method: "GET" })
     // The production database contract uses profiles.ref_id and text profiles.referred_by.
     // Its commission source is chatb2k_referral_attributions, not wallet_transactions.
     const db = supabase as any;
+    const adminDb = supabaseAdmin as any;
     const [{ data: profile, error: profileError }] = await Promise.all([
       db.from("profiles").select("ref_id").eq("id", userId).maybeSingle(),
     ]);
@@ -24,7 +26,7 @@ export const getWalletState = createServerFn({ method: "GET" })
     if (!profile) throw new Error("Wallet profile is unavailable for this account.");
 
     const referralCode = String(profile.ref_id ?? "");
-    const { count: referralCount, error: referralError } = await db
+    const { count: referralCount, error: referralError } = await adminDb
       .from("profiles")
       .select("id", { count: "exact", head: true })
       .eq("referred_by", referralCode);
