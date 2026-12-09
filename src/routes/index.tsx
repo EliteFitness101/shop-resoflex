@@ -215,7 +215,7 @@ function Landing() {
             <div>
               <div className="text-telemetry mb-3 inline-flex items-center gap-2"><Coins className="size-3.5"/> AGENT NETWORK</div>
               <h2 className="font-display text-3xl sm:text-4xl font-bold">Earn while you build the movement.</h2>
-              <p className="mt-3 text-muted-foreground">Up to <span className="text-gold font-semibold">40% commission</span> on every referred operator. Real-time wallet, instant Paystack payouts, transparent telemetry.</p>
+              <p className="mt-3 text-muted-foreground">Share your referral link, track eligible referred accounts, and review commission credits recorded to your wallet. Rates, eligibility, and payout timing follow the published program terms.</p>
               <div className="mt-6 flex gap-3">
                 <Link to="/agents"><GoldButton>Become an Agent</GoldButton></Link>
                 <Link to="/wallet"><GoldButton variant="outline">View Wallet</GoldButton></Link>
@@ -223,10 +223,10 @@ function Landing() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               {[
-                { l: "AVG. AGENT/MO", v: "₦184K" },
-                { l: "TOP TIER/MO", v: "₦2.1M" },
-                { l: "PAYOUT SPEED", v: "<24h" },
-                { l: "TIERS", v: "3" },
+                { l: "STEP 01", v: "Share link" },
+                { l: "STEP 02", v: "Eligible order" },
+                { l: "STEP 03", v: "Attribution" },
+                { l: "STEP 04", v: "Wallet credit" },
               ].map((s) => (
                 <TacticalPanel key={s.l} label={s.l}>
                   <div className="font-display font-bold text-2xl text-gold">{s.v}</div>
