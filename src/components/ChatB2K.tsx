@@ -12,8 +12,8 @@ type CanonicalRecommendation = {
   name?: string | null;
   title?: string | null;
   product_type?: string | null;
-  variant_price?: number | null;
-  price_ngn?: number | null;
+  variant_price?: number | string | null;
+  price_ngn?: number | string | null;
 };
 
 const CATALOG_BASE = "https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/catalog-public";
@@ -51,8 +51,8 @@ export function ChatB2K() {
       const products = (Array.isArray(payload?.data) ? payload.data : []) as CanonicalRecommendation[];
       const budget = nextPick.commitment === "elite" ? 200_000 : nextPick.commitment === "serious" ? 40_000 : 15_000;
       const valid = products.filter((product) => {
-        const price = product.variant_price ?? product.price_ngn;
-        return Boolean(product.sku && (product.handle || product.sku) && typeof price === "number" && Number.isFinite(price) && price > 0 && price <= budget);
+        const price = Number(product.variant_price ?? product.price_ngn);
+        return Boolean(product.sku && (product.handle || product.sku) && Number.isFinite(price) && price > 0 && price <= budget);
       });
       setRecommendation(valid[0] ?? null);
     } catch (cause) {
