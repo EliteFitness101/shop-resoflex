@@ -91,12 +91,10 @@ function Wallet() {
         <div className="bg-[#121215] border border-gold/20 p-6 sm:p-8 relative overflow-hidden">
           <div className="absolute inset-0 telemetry-grid opacity-20" />
           <div className="relative">
-            <div className="text-telemetry">AVAILABLE BALANCE</div>
+            <div className="text-telemetry">WITHDRAWABLE BALANCE STATUS</div>
             <div className="font-display font-bold text-3xl sm:text-4xl text-gold mt-2">{balance === null ? "NOT RECONCILED" : `₦${balance.toLocaleString()}`}</div>
             <div className="mt-6 flex flex-wrap gap-3">
-              <GoldButton className="!rounded-none" onClick={() => toast.info("Withdrawal availability must be confirmed with support before payout.")}>
-                <ArrowDownToLine className="size-4" /> Withdraw
-              </GoldButton>
+              <p className="text-xs text-muted-foreground max-w-md">Withdrawable balance is not published by the live accounting schema. Recorded commissions below are not a payout balance.</p>
               {shareUrl && <GoldButton variant="outline" className="!rounded-none" onClick={async () => {
                 try { await navigator.clipboard.writeText(shareUrl); toast.success("Referral link copied"); }
                 catch { toast.error("Unable to copy referral link"); }
