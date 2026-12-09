@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 type WalletLedgerRow = { amount_ngn: number | string; kind: string; created_at: string };
 
@@ -11,7 +12,7 @@ export const getWalletState = createServerFn({ method: "GET" })
     const [{ data: profile, error: profileError }, { count: referralCount, error: referralError }] =
       await Promise.all([
         supabase.from("profiles").select("wallet_balance_ngn, referral_code").eq("id", userId).maybeSingle(),
-        supabase.from("profiles").select("id", { count: "exact", head: true }).eq("referred_by", userId),
+        supabaseAdmin.from("profiles").select("id", { count: "exact", head: true }).eq("referred_by", userId),
       ]);
 
     if (profileError) throw new Error(`Wallet profile lookup failed: ${profileError.message}`);
