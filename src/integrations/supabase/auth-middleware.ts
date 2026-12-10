@@ -11,6 +11,9 @@ export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server
     
     const SUPABASE_URL = process.env.SUPABASE_URL;
     const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
+    if (process.env.VERCEL_ENV === "preview" && SUPABASE_URL?.includes("vbqjvmnhdtdhmeeudqnn.supabase.co")) {
+      throw new Error("Preview authentication cannot use the production Supabase project.");
+    }
 
     if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
       const missing = [
