@@ -29,6 +29,7 @@ type CanonicalProduct = {
   title: string;
   vendor?: string | null;
   product_type?: string | null;
+  fulfillment_mode?: string | null;
   tags?: string[] | null;
   published?: boolean;
   variant_price?: number | null;
@@ -56,6 +57,21 @@ async function fetchCanonical<T>(resource: string, params: Record<string, string
   return (await response.json()) as T;
 }
 
+function normalizeCategory(product: CanonicalProduct): string {
+  const type = String(product.product_type ?? "").trim().toLowerCase();
+  const fulfillment = String(product.fulfillment_mode ?? "").trim().toLowerCase();
+
+  if (/supplement|body oil|recovery/.test(type)) return "supplement";
+  if (/digital|guide|lifestyle/.test(type)) return "digital";
+  if (/meal|workout|coaching|program|training|bundle|fitness evolution/.test(type)) return "program";
+  if (/apparel|equipment|hardware|strength|cardio|commercial|physical|yoga|bench|dumbbell/.test(type)) return "gear";
+
+  if (fulfillment === "physical") return "gear";
+  if (fulfillment === "digital") return "digital";
+  if (fulfillment === "hybrid") return "program";
+  return "other";
+}
+
 function toDbProduct(product: CanonicalProduct, assets: CanonicalAsset[]): DbProduct {
   const productAssets = assets
     .filter((asset) => asset.handle === product.handle || asset.sku === product.sku)
@@ -77,7 +93,7 @@ function toDbProduct(product: CanonicalProduct, assets: CanonicalAsset[]): DbPro
     price_ngn: Number(product.variant_price ?? 0),
     compare_price_ngn: null,
     commission_pct: 0,
-    category: product.product_type ?? "gear",
+    category: normalizeCategory(product),
     badge: Array.isArray(product.tags) ? product.tags[0] ?? null : null,
     image_url: hero,
     hero_url: hero,
@@ -92,7 +108,9 @@ export const listProducts = createServerFn({ method: "GET" }).handler(async () =
   ]);
 
   const assets = assetPayload.data ?? [];
-  const products = (productPayload.data ?? []).map((product) => toDbProduct(product, assets));
+  const products = (productPayload.data ?? [])
+    .filter((product) => product.published !== false)
+    .map((product) => toDbProduct(product, assets));
   return { products };
 });
 
