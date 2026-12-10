@@ -48,9 +48,9 @@ function Elite() {
       </div>
 
       <div className="mt-12 glass-panel rounded-xl p-8 md:p-12 text-center">
-        <h2 className="font-display text-3xl font-bold">Elite tier unlocks Q3.</h2>
-        <p className="text-muted-foreground mt-3 max-w-xl mx-auto">Limited to 250 operators. Includes 1:1 protocol calibration, priority sourcing, private agent terminal access.</p>
-        <Link to="/register" search={{ ref: "" }}><GoldButton size="lg" className="mt-6">Reserve Sovereign Tier</GoldButton></Link>
+        <h2 className="font-display text-3xl font-bold">Explore the ResoFlex ecosystem.</h2>
+        <p className="text-muted-foreground mt-3 max-w-xl mx-auto">Elite membership eligibility, availability, pricing and included services will be published here when confirmed. Browse the currently published product catalog in the meantime.</p>
+        <Link to="/shop"><GoldButton size="lg" className="mt-6">Browse Published Products</GoldButton></Link>
       </div>
     </div>
   );
