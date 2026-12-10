@@ -66,22 +66,22 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
       POST: async ({ request }) => {
         const modernSignature = request.headers.get("paystack-signature");
         const legacySignature = request.headers.get("x-paystack-signature");
-        const signature = modernSignature ?? legacySignature;
-        const secret = modernSignature
-          ? process.env.PAYSTACK_WEBHOOK_SIGNING_SECRET
-          : process.env.PAYSTACK_SECRET_KEY;
-        if (!secret) {
-          console.error(modernSignature
-            ? "[paystack-webhook] PAYSTACK_WEBHOOK_SIGNING_SECRET not configured"
-            : "[paystack-webhook] PAYSTACK_SECRET_KEY not configured");
+        const modernSecret = process.env.PAYSTACK_WEBHOOK_SIGNING_SECRET;
+        const legacySecret = process.env.PAYSTACK_SECRET_KEY;
+        if (!modernSignature && !legacySignature) return new Response("Missing signature", { status: 401 });
+        if (modernSignature && !modernSecret && !legacySignature) {
+          console.error("[paystack-webhook] Paystack-Signature present but PAYSTACK_WEBHOOK_SIGNING_SECRET is not configured");
           return new Response("Webhook signing secret not configured", { status: 500 });
         }
-        if (!signature) return new Response("Missing signature", { status: 401 });
+        if (!modernSecret && !legacySecret) {
+          console.error("[paystack-webhook] no Paystack webhook verification secret is configured");
+          return new Response("Webhook signing secret not configured", { status: 500 });
+        }
 
         const rawBody = Buffer.from(await request.arrayBuffer());
         let valid = false;
 
-        if (modernSignature) {
+        if (modernSignature && modernSecret) {
           const parts = modernSignature.split(",").map((part) => part.trim());
           const timestampPart = parts.find((part) => part.startsWith("t="))?.slice(2);
           const timestamp = Number(timestampPart);
@@ -100,7 +100,7 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
             Math.abs(nowSeconds - timestamp) <= 300 &&
             signatureValues.length > 0
           ) {
-            const expected = createHmac("sha512", secret)
+            const expected = createHmac("sha512", modernSecret)
               .update(String(timestamp) + ".")
               .update(rawBody)
               .digest();
@@ -109,11 +109,16 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
               return received.length === expected.length && timingSafeEqual(expected, received);
             });
           }
-        } else {
-          const expected = createHmac("sha512", secret).update(rawBody).digest();
-          const received = Buffer.from(signature, "hex");
+        }
+
+        // While Paystack still sends the legacy header, accept it as a safe
+        // migration fallback if the modern signing secret is not yet present
+        // or if the modern signature does not validate.
+        if (!valid && legacySignature && legacySecret) {
+          const expected = createHmac("sha512", legacySecret).update(rawBody).digest();
+          const received = Buffer.from(legacySignature, "hex");
           valid =
-            /^[a-f0-9]{128}$/i.test(signature) &&
+            /^[a-f0-9]{128}$/i.test(legacySignature) &&
             received.length === expected.length &&
             timingSafeEqual(expected, received);
         }
