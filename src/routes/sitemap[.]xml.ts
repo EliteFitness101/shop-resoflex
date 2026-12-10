@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type {} from "@tanstack/react-start";
-import { SOVEREIGN_CATALOG } from "@/lib/sovereign-catalog";
+import { listProducts } from "@/lib/products.functions";
 import { visibleCollections } from "@/lib/catalog-engine";
 
 const BASE_URL = "https://store.resofit.fit";
@@ -15,6 +15,15 @@ export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {
       GET: async () => {
+        const { products } = await listProducts().catch(() => ({ products: [] }));
+        const productEntries: SitemapEntry[] = products
+          .filter((product) => product.active && product.slug)
+          .map((product) => ({
+            path: `/products/${encodeURIComponent(product.slug)}`,
+            changefreq: "weekly",
+            priority: "0.8",
+          }));
+
         const entries: SitemapEntry[] = [
           { path: "/", changefreq: "weekly", priority: "1.0" },
           { path: "/shop", changefreq: "daily", priority: "0.9" },
@@ -29,11 +38,7 @@ export const Route = createFileRoute("/sitemap.xml")({
             changefreq: "weekly" as const,
             priority: "0.7",
           })),
-          ...SOVEREIGN_CATALOG.map((s) => ({
-            path: `/products/${s.slug}`,
-            changefreq: "weekly" as const,
-            priority: "0.8",
-          })),
+          ...productEntries,
         ];
 
         const urls = entries.map((e) =>
