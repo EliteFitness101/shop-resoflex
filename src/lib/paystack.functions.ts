@@ -4,6 +4,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { resolveOptionalSupabaseUser } from "@/lib/optional-auth.server";
 import { getCanonicalProduct, priceNgnMinor } from "./catalog-canonical.server";
 
 const PAYSTACK_BASE = "https://api.paystack.co";
@@ -24,6 +25,8 @@ const Attribution = z
     utm_content: z.string().max(128).optional().nullable(),
     utm_term: z.string().max(128).optional().nullable(),
     funnel_origin: z.string().max(128).optional().nullable(),
+    ref_code: z.string().max(128).optional().nullable(),
+    referral_captured_at: z.string().max(128).optional().nullable(),
   })
   .partial()
   .optional()
@@ -35,7 +38,7 @@ export const initiatePaystackPayment = createServerFn({ method: "POST" })
       .object({
         email: z.string().email().max(200),
         sku: z.string().min(1).max(64),
-        userId: z.string().uuid().nullable().optional(),
+        authToken: z.string().min(20).max(4096).nullable().optional(),
         attribution: Attribution,
         variant: z.string().max(64).optional().nullable(),
         quantity: z.number().int().positive().max(99).default(1),
@@ -43,6 +46,7 @@ export const initiatePaystackPayment = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data }) => {
+    const identity = await resolveOptionalSupabaseUser(data.authToken);
     const product = await getCanonicalProduct(data.sku);
     if (!product) throw new Error("Product not found in canonical catalog");
 
@@ -51,7 +55,7 @@ export const initiatePaystackPayment = createServerFn({ method: "POST" })
 
     // Persist the exact server-resolved commercial state before redirecting.
     const { error: insertErr } = await supabaseAdmin.from("orders").insert({
-      user_id: data.userId ?? null,
+      user_id: identity.userId,
       reference,
       product_id: product.sku,
       product_name: product.name,
@@ -77,7 +81,7 @@ export const initiatePaystackPayment = createServerFn({ method: "POST" })
           sku: product.sku,
           productName: product.name,
           handle: product.handle ?? null,
-          userId: data.userId ?? null,
+          userId: identity.userId,
           variant: data.variant ?? null,
           quantity: data.quantity,
           rsid: data.attribution?.rsid ?? null,
@@ -115,7 +119,7 @@ export const verifyPaystackPayment = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { data: order, error: orderError } = await supabaseAdmin
       .from("orders")
-      .select("reference,amount_ngn,customer_email,product_id,product_name,status")
+      .select("reference,amount_ngn,customer_email,product_id,product_name,status,paystack_data")
       .eq("reference", data.reference)
       .maybeSingle();
 
@@ -124,7 +128,11 @@ export const verifyPaystackPayment = createServerFn({ method: "POST" })
     // the order. The pending order is the expected commercial state.
     if (!order) return null;
 
-    if (order.status === "paid") {
+    const paystackData =
+      order.paystack_data && typeof order.paystack_data === "object"
+        ? (order.paystack_data as Record<string, unknown>)
+        : {};
+    if (order.status === "paid" && paystackData.webhook_processed === true) {
       return {
         status: "success" as const,
         amountNGN: Number(order.amount_ngn),
@@ -133,6 +141,9 @@ export const verifyPaystackPayment = createServerFn({ method: "POST" })
         email: order.customer_email,
       };
     }
+    // A provider-side verification is not the order-state authority. Only the
+    // signed webhook may set webhook_processed and unlock delivery.
+    if (order.status === "paid") return { status: "pending" as const };
     if (order.status !== "pending") return { status: "failed" as const };
 
     const res = await fetch(
@@ -156,26 +167,8 @@ export const verifyPaystackPayment = createServerFn({ method: "POST" })
       return { status: "failed" as const };
     }
 
-    const { data: updated, error: updateError } = await supabaseAdmin
-      .from("orders")
-      .update({ status: "paid", paystack_data: body.data })
-      .eq("reference", data.reference)
-      .eq("status", "pending")
-      .select("reference,status")
-      .maybeSingle();
-    if (updateError) throw new Error("Order payment state update failed");
-
-    if (!updated) {
-      const { data: latest, error: latestError } = await supabaseAdmin
-        .from("orders")
-        .select("status")
-        .eq("reference", data.reference)
-        .maybeSingle();
-      if (latestError || latest?.status !== "paid") return { status: "failed" as const };
-    }
-
     return {
-      status: "success" as const,
+      status: "pending" as const,
       amountNGN: Number(order.amount_ngn),
       productId: order.product_id,
       productName: order.product_name,
