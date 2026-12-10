@@ -1,12 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { verifyPayment } from "@/lib/paystack";
 import { issueAssetDownload } from "@/lib/assets.functions";
 import { TacticalPanel } from "@/components/TacticalPanel";
 import { GoldButton } from "@/components/GoldButton";
-import { products } from "@/lib/mock-data";
-import { PriceTag } from "@/components/PriceTag";
-import { CheckCircle2, Download, Sparkles, RefreshCw, Loader2, MessageCircle, AlertCircle } from "lucide-react";
+import { CheckCircle2, Download, RefreshCw, Loader2, MessageCircle, AlertCircle } from "lucide-react";
 
 const CHATB2K_URL = "https://chatb2k.resofit.fit";
 
@@ -33,10 +31,9 @@ function Success() {
   const [verificationState, setVerificationState] = useState<VerificationState>("checking");
   const [verificationMessage, setVerificationMessage] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [upsellIndex, setUpsellIndex] = useState(0);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [accessUrl, setAccessUrl] = useState<string | null>(null);
-  const [deliveryMode, setDeliveryMode] = useState<"download" | "entitlement" | "pending" | null>(null);
+  const [deliveryMode, setDeliveryMode] = useState<"download" | "entitlement" | "fulfillment" | "pending" | null>(null);
   const [deliveryMessage, setDeliveryMessage] = useState("");
   const [issuing, setIssuing] = useState(false);
   const [downloadError, setDownloadError] = useState(false);
@@ -96,11 +93,22 @@ function Success() {
     return () => { cancelled = true; };
   }, [reference, attempt]);
 
-  const candidates = useMemo(
-    () => products.filter((p) => p.id !== info?.productId),
-    [info?.productId],
-  );
-  const upsell = candidates[upsellIndex % Math.max(candidates.length, 1)] ?? products[0];
+  const retryDelivery = async () => {
+    if (!info || !reference) return;
+    setIssuing(true);
+    setDownloadError(false);
+    try {
+      const asset = await issueAssetDownload({ data: { reference, productId: info.productId } });
+      setDeliveryMode(asset.mode);
+      setDeliveryMessage(asset.message);
+      setDownloadUrl(asset.mode === "download" ? asset.url : null);
+      setAccessUrl(asset.mode === "entitlement" ? asset.url : null);
+    } catch {
+      setDownloadError(true);
+    } finally {
+      setIssuing(false);
+    }
+  };
 
   return (
     <div className="mx-auto max-w-3xl px-4 sm:px-6 py-12">
@@ -159,9 +167,15 @@ function Success() {
               <a href={accessUrl} target="_blank" rel="noopener noreferrer">
                 <GoldButton>Open ResoFit dashboard →</GoldButton>
               </a>
+            ) : deliveryMode === "fulfillment" ? (
+              <GoldButton disabled>Fulfillment in progress</GoldButton>
+            ) : deliveryMode === "pending" || downloadError ? (
+              <GoldButton onClick={retryDelivery} disabled={issuing}>
+                {issuing ? <><Loader2 className="size-4 animate-spin" /> Checking delivery…</> : "Check delivery again"}
+              </GoldButton>
             ) : (
               <GoldButton disabled>
-                {issuing ? <><Loader2 className="size-4 animate-spin" /> Checking delivery…</> : deliveryMode === "pending" ? "Delivery pending" : downloadError ? "Delivery unavailable" : <><Download className="size-4" /> Preparing…</>}
+                {issuing ? <><Loader2 className="size-4 animate-spin" /> Checking delivery…</> : <><Download className="size-4" /> Preparing…</>}
               </GoldButton>
             )}
             {deliveryMessage && (
@@ -188,38 +202,6 @@ function Success() {
         </div>
       )}
 
-      {verificationState === "verified" && info && candidates.length > 0 && (
-        <div className="mt-6 glass-panel rounded-xl overflow-hidden">
-          <div className="p-5 border-b border-gold/10 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Sparkles className="size-4 text-gold" />
-              <span className="text-telemetry">EXPLORE NEXT</span>
-            </div>
-            {candidates.length > 1 && (
-              <button
-                onClick={() => setUpsellIndex((value) => value + 1)}
-                className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground hover:text-gold flex items-center gap-1 transition"
-                aria-label="Show next recommendation"
-              >
-                <RefreshCw className="size-3" /> Next
-              </button>
-            )}
-          </div>
-          <div key={upsell.id} className="p-5 flex flex-col sm:flex-row gap-5 items-center">
-            <div className="size-24 rounded-lg shrink-0 relative overflow-hidden" style={{ backgroundImage: upsell.imageGradient }}>
-              <div className="absolute inset-0 telemetry-grid opacity-40 mix-blend-overlay" />
-            </div>
-            <div className="flex-1 text-center sm:text-left">
-              <div className="font-display font-semibold text-lg">{upsell.name}</div>
-              <div className="text-sm text-muted-foreground">{upsell.tagline}</div>
-              <div className="mt-2"><PriceTag amountNGN={upsell.priceNGN} compareAtNGN={upsell.comparePriceNGN} /></div>
-            </div>
-            <Link to="/shop/$productId" params={{ productId: upsell.slug }}>
-              <GoldButton variant="outline">Explore product →</GoldButton>
-            </Link>
-          </div>
-        </div>
-      )}
 
       <div className="mt-8 text-center">
         <Link to="/shop" className="text-gold font-mono uppercase tracking-widest text-xs hover:underline">
