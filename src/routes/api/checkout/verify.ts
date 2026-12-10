@@ -12,7 +12,7 @@ export const Route = createFileRoute("/api/checkout/verify")({
           const { reference } = z.object({ reference: z.string().min(4).max(128) }).parse(await request.json());
           if (!process.env.PAYSTACK_SECRET_KEY) throw new Error("PAYSTACK_SECRET_KEY not configured");
 
-          const { data: order } = await supabaseAdmin.from("orders").select("reference,amount_ngn,customer_email,product_id,product_name,status").eq("reference", reference).maybeSingle();
+          const { data: order } = await supabaseAdmin.from("orders").select("reference,amount_ngn,customer_email,product_id,product_name,status,paystack_data").eq("reference", reference).maybeSingle();
           if (!order) return Response.json({ error: "Order not found" }, { status: 404 });
 
           const response = await fetch(`${PAYSTACK_BASE}/transaction/verify/${encodeURIComponent(reference)}`, {
@@ -29,8 +29,12 @@ export const Route = createFileRoute("/api/checkout/verify")({
           // This endpoint verifies the transaction for the user-facing callback,
           // but deliberately does NOT mark the order paid. The signed Paystack
           // webhook is the authoritative payment/fulfillment transition.
+          const paystackData = order.paystack_data && typeof order.paystack_data === "object"
+            ? (order.paystack_data as Record<string, unknown>)
+            : {};
+          const webhookProcessed = order.status === "paid" && paystackData.webhook_processed === true;
           return Response.json({
-            status: "verified",
+            status: webhookProcessed ? "success" : "pending",
             fulfillmentStatus: order.status,
             reference,
             amountNGN: Number(body.data.amount) / 100,
