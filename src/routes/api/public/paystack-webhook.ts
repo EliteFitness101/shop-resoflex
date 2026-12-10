@@ -129,6 +129,8 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
               return new Response("Verified amount mismatch", { status: 409 });
             }
 
+            const productId = String(existingOrder.product_id);
+
             // The central payments ledger is the verified-success integration
             // point. Its database triggers create referral attribution,
             // revenue events, entitlement and fulfillment records idempotently.
@@ -209,7 +211,6 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
 
             // The stored order is authoritative for SKU and amount. Never mint a
             // delivery token from untrusted Paystack metadata or a request Host header.
-            const productId = String(existingOrder.product_id);
 
             if (existingOrder.status !== "paid") {
               let downloadUrl: string | null = null;
@@ -251,8 +252,7 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
                 console.error("[paystack-webhook] order update failed:", updateError);
                 return new Response("Order update failed", { status: 500 });
               }
-              if (paidOrder) {
-              } else {
+              if (!paidOrder) {
                 const { data: latestOrder, error: latestError } = await supabaseAdmin
                   .from("orders")
                   .select("id,user_id,product_id,status")
