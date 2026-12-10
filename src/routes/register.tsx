@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useState, type FormEvent } from "react";
 import { UserPlus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { ensureAttribution } from "@/lib/attribution";
 
 export const Route = createFileRoute("/register")({
   validateSearch: (s: Record<string, unknown>) => ({ ref: (s.ref as string) ?? "" }),
@@ -29,12 +30,13 @@ function Register() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
+    const attribution = ensureAttribution();
     const { error } = await supabase.auth.signUp({
       email,
       password,
       options: {
         emailRedirectTo: `${window.location.origin}/`,
-        data: { full_name: fullName, ref_code: ref || undefined },
+        data: { full_name: fullName, ref_code: ref || attribution.ref_code || undefined },
       },
     });
     setBusy(false);
