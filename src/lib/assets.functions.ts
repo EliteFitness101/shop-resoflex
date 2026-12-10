@@ -7,6 +7,7 @@ const DASHBOARD_URL = "https://dashboard.resofit.fit";
 export type AssetDeliveryResult =
   | { mode: "download"; url: string; expiresInHours: number; message: string }
   | { mode: "entitlement"; url: string; message: string }
+  | { mode: "fulfillment"; url: null; message: string }
   | { mode: "pending"; url: null; message: string };
 
 // Only issue delivery after server-side order verification. Client-provided
@@ -74,6 +75,21 @@ export const issueAssetDownload = createServerFn({ method: "POST" })
         mode: "entitlement",
         url: DASHBOARD_URL,
         message: "This purchase is delivered through your ResoFit account. Sign in with the purchase email to access your course or entitlement.",
+      };
+    }
+
+    const { data: product, error: productError } = await supabaseAdmin
+      .from("products")
+      .select("fulfillment_mode")
+      .eq("sku", data.productId)
+      .maybeSingle();
+    if (productError) throw new Error("PRODUCT_FULFILLMENT_LOOKUP_FAILED");
+    const fulfillmentMode = String(product?.fulfillment_mode ?? "").toLowerCase();
+    if (["physical", "hybrid", "service"].includes(fulfillmentMode)) {
+      return {
+        mode: "fulfillment",
+        url: null,
+        message: "Payment is verified. Your order is in the fulfillment workflow; keep this reference for delivery support. Do not pay again.",
       };
     }
 
