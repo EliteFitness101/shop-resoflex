@@ -64,13 +64,18 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const secret = process.env.PAYSTACK_SECRET_KEY;
+        const modernSignature = request.headers.get("paystack-signature");
+        const legacySignature = request.headers.get("x-paystack-signature");
+        const signature = modernSignature ?? legacySignature;
+        const secret = modernSignature
+          ? process.env.PAYSTACK_WEBHOOK_SIGNING_SECRET
+          : process.env.PAYSTACK_SECRET_KEY;
         if (!secret) {
-          console.error("[paystack-webhook] PAYSTACK_SECRET_KEY not configured");
-          return new Response("Server not configured", { status: 500 });
+          console.error(modernSignature
+            ? "[paystack-webhook] PAYSTACK_WEBHOOK_SIGNING_SECRET not configured"
+            : "[paystack-webhook] PAYSTACK_SECRET_KEY not configured");
+          return new Response("Webhook signing secret not configured", { status: 500 });
         }
-
-        const signature = request.headers.get("x-paystack-signature");
         if (!signature) return new Response("Missing signature", { status: 401 });
 
         const rawBody = await request.text();
@@ -90,6 +95,7 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
             currency?: string;
             fees?: number;
             paid_at?: string;
+            paidAt?: string;
             gateway_response?: string;
             customer?: { email?: string };
             metadata?: Record<string, unknown>;
@@ -163,9 +169,10 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
               }
             }
 
+            const providerPaidAt = event.data?.paid_at ?? event.data?.paidAt;
             const paidAt =
-              typeof event.data?.paid_at === "string" && !Number.isNaN(Date.parse(event.data.paid_at))
-                ? event.data.paid_at
+              typeof providerPaidAt === "string" && !Number.isNaN(Date.parse(providerPaidAt))
+                ? providerPaidAt
                 : new Date().toISOString();
             const paymentPayload = {
               user_id: paymentUserId,
