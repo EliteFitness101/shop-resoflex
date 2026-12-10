@@ -1,5 +1,4 @@
-// Shared domain types — mirror planned Supabase schema.
-// TODO: when Lovable Cloud is enabled, regenerate from DB.
+// Shared domain types — mirror the canonical ResoFit catalog.
 
 export type Currency = "NGN" | "USD";
 
@@ -9,7 +8,7 @@ export interface User {
   fullName: string;
   tier: "recruit" | "operator" | "sovereign";
   referralCode: string;
-  walletBalance: number; // NGN
+  walletBalance: number;
   joinedAt: string;
 }
 
@@ -22,11 +21,11 @@ export interface Product {
   priceNGN: number;
   comparePriceNGN?: number;
   commissionPct: number;
-  category: "supplement" | "gear" | "program" | "digital";
+  category: "supplement" | "gear" | "program" | "digital" | "other";
   badge?: string;
-  imageGradient: string; // CSS gradient used as fallback
-  imageUrl?: string | null; // admin-uploaded image (overrides gradient)
-  sizes?: string[]; // optional size variants
+  imageGradient: string;
+  imageUrl?: string | null;
+  sizes?: string[];
 }
 
 export interface MealPlan {

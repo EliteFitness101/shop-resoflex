@@ -8,13 +8,12 @@ import { RouteErrorBoundary, RouteSkeleton } from "@/components/RouteFallbacks";
 import { PersonalizedPanel } from "@/components/PersonalizedPanel";
 import { usePersonalization } from "@/hooks/use-personalization";
 
-import { products as mockProducts } from "@/lib/mock-data";
 import { listProducts, type DbProduct } from "@/lib/products.functions";
 import type { Product } from "@/lib/types";
 import heroShop from "@/assets/hero-shop.jpg";
 
 function toStoreProduct(product: DbProduct): Product {
-  const allowedCategories = new Set(["supplement", "gear", "program", "digital"]);
+  const allowedCategories = new Set(["supplement", "gear", "program", "digital", "other"]);
   const category = allowedCategories.has(String(product.category).toLowerCase())
     ? (String(product.category).toLowerCase() as Product["category"])
     : "gear";
@@ -48,9 +47,9 @@ export const Route = createFileRoute("/shop")({
   loader: async () => {
     try {
       const result = await listProducts();
-      return { liveProducts: result.products.map(toStoreProduct) };
+      return { liveProducts: result.products.map(toStoreProduct), catalogError: null as string | null };
     } catch {
-      return { liveProducts: [] as Product[] };
+      return { liveProducts: [] as Product[], catalogError: "The canonical catalog could not be reached. Product availability is not being inferred from sample data." };
     }
   },
   pendingComponent: () => <RouteSkeleton rows={6} />,
@@ -71,7 +70,7 @@ export const Route = createFileRoute("/shop")({
 });
 
 function Shop() {
-  const { liveProducts } = Route.useLoaderData();
+  const { liveProducts, catalogError } = Route.useLoaderData();
   const { category: selectedCategory } = Route.useSearch();
   const navigate = useNavigate();
   const [refreshedProducts, setRefreshedProducts] = useState<Product[] | null>(null);
@@ -105,12 +104,7 @@ function Shop() {
   // Lovable/mock catalog remains only as an explicit fallback if the canonical
   // catalog endpoint is temporarily unavailable.
   const products = useMemo(() => {
-    const baseProducts =
-      refreshedProducts && refreshedProducts.length > 0
-        ? refreshedProducts
-        : liveProducts.length > 0
-          ? liveProducts
-          : mockProducts;
+    const baseProducts = refreshedProducts ?? liveProducts;
 
     if (!persona.hasProfile) return baseProducts;
 
@@ -129,6 +123,7 @@ function Shop() {
     program: "Training programs",
     digital: "Digital products",
     supplement: "Nutrition & recovery",
+    other: "Other products",
   } as const)[selectedCategory] : "All products";
 
   return (
@@ -171,7 +166,7 @@ function Shop() {
           </div>
         ) : (
           <div className="rounded-xl border border-gold/20 bg-card/40 p-6 text-sm text-muted-foreground">
-            No products are currently available in this category. Try another category or view the full catalog.
+            {catalogError ?? "No published products are currently available in this category. Try another category or view the full catalog."}
             <div className="mt-4"><Link to="/shop" search={{ category: undefined }} className="text-gold font-mono uppercase tracking-widest text-xs hover:underline">View all products →</Link></div>
           </div>
         )}
