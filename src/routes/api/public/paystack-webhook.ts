@@ -88,6 +88,9 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
             reference?: string;
             amount?: number;
             currency?: string;
+            fees?: number;
+            paid_at?: string;
+            gateway_response?: string;
             customer?: { email?: string };
             metadata?: Record<string, unknown>;
           };
@@ -125,6 +128,75 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
               console.warn(`[paystack-webhook] amount mismatch ref=${ref}`);
               return new Response("Verified amount mismatch", { status: 409 });
             }
+
+            // The central payments ledger is the verified-success integration
+            // point. Its database triggers create referral attribution,
+            // revenue events, entitlement and fulfillment records idempotently.
+            const meta = (event.data?.metadata ?? {}) as Record<string, unknown>;
+            const feesMinor =
+              typeof event.data?.fees === "number" &&
+              Number.isSafeInteger(event.data.fees) &&
+              event.data.fees >= 0 &&
+              event.data.fees <= amountMinor
+                ? event.data.fees
+                : null;
+            if (event.data?.fees != null && feesMinor == null) {
+              return new Response("Invalid payment fee payload", { status: 400 });
+            }
+
+            let paymentUserId: string | null = null;
+            if (existingOrder.user_id) {
+              const { data: buyerProfile, error: buyerProfileError } = await supabaseAdmin
+                .from("profiles")
+                .select("id")
+                .eq("id", existingOrder.user_id)
+                .maybeSingle();
+              if (buyerProfileError) {
+                console.error("[paystack-webhook] buyer profile lookup failed:", buyerProfileError);
+                return new Response("Buyer identity lookup failed", { status: 500 });
+              }
+              paymentUserId = buyerProfile?.id ?? null;
+              if (!paymentUserId) {
+                console.warn(`[paystack-webhook] no profile row for authenticated buyer ref=${ref}; referral attribution will be unavailable`);
+              }
+            }
+
+            const paidAt =
+              typeof event.data?.paid_at === "string" && !Number.isNaN(Date.parse(event.data.paid_at))
+                ? event.data.paid_at
+                : new Date().toISOString();
+            const paymentPayload = {
+              user_id: paymentUserId,
+              amount: amountNGN,
+              currency: "NGN",
+              status: "success",
+              paystack_ref: ref,
+              order_id: ref,
+              customer_email: email ?? existingOrder.customer_email,
+              gateway_response: event.data?.gateway_response ?? "Paystack charge.success",
+              paid_at: paidAt,
+              product_sku: productId,
+              funnel_origin: typeof meta.funnel_origin === "string" ? meta.funnel_origin : "resoflex_store",
+              gross_amount: amountMinor,
+              gateway_fee: feesMinor,
+              net_amount: feesMinor == null ? null : amountMinor - feesMinor,
+              rsid: typeof meta.rsid === "string" ? meta.rsid : null,
+              final_selling_price_ngn: amountNGN,
+              metadata: {
+                ...meta,
+                store_order_id: existingOrder.id,
+                order_reference: ref,
+                payment_source: "store_resofit_fit",
+              },
+            };
+            const { error: paymentError } = await supabaseAdmin
+              .from("payments")
+              .upsert(paymentPayload, { onConflict: "paystack_ref" });
+            if (paymentError) {
+              console.error("[paystack-webhook] central payment ledger write failed:", paymentError);
+              return new Response("Payment ledger write failed; retry webhook", { status: 500 });
+            }
+
             const priorPaystackData = existingOrder.paystack_data && typeof existingOrder.paystack_data === "object"
               ? existingOrder.paystack_data as Record<string, unknown>
               : {};
@@ -138,7 +210,6 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
             // The stored order is authoritative for SKU and amount. Never mint a
             // delivery token from untrusted Paystack metadata or a request Host header.
             const productId = String(existingOrder.product_id);
-            let updated: any = existingOrder;
 
             if (existingOrder.status !== "paid") {
               let downloadUrl: string | null = null;
@@ -181,7 +252,6 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
                 return new Response("Order update failed", { status: 500 });
               }
               if (paidOrder) {
-                updated = paidOrder;
               } else {
                 const { data: latestOrder, error: latestError } = await supabaseAdmin
                   .from("orders")
@@ -191,7 +261,6 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
                 if (latestError || latestOrder?.status !== "paid") {
                   return new Response("Order state changed; retry webhook", { status: 409 });
                 }
-                updated = latestOrder;
               }
             } else {
               const { error: markError } = await supabaseAdmin
@@ -213,77 +282,8 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
 
             console.log(`[paystack-webhook] charge.success ref=${ref} amount=NGN${amountNGN}`);
 
-            // Credit referral commission to the buyer's referrer, if any.
-            try {
-              if (updated?.user_id) {
-                const { data: buyer } = await supabaseAdmin
-                  .from("profiles")
-                  .select("referred_by, full_name")
-                  .eq("id", updated.user_id)
-                  .maybeSingle();
-                if (buyer?.referred_by) {
-                  const { data: prod } = await supabaseAdmin
-                    .from("products")
-                    .select("commission_pct, name")
-                    .eq("sku", productId)
-                    .maybeSingle();
-                  const pct = Number(prod?.commission_pct ?? 0);
-                  if (pct > 0 && amountNGN > 0) {
-                    const commission = Math.round((amountNGN * pct) / 100);
-                    const { error: txErr } = await supabaseAdmin
-                      .from("wallet_transactions")
-                      .insert({
-                        user_id: buyer.referred_by,
-                        amount_ngn: commission,
-                        kind: "commission",
-                        order_id: updated.id,
-                        note: `${pct}% on ${prod?.name ?? productId}`,
-                      });
-                    if (!txErr) {
-                      const { data: refp } = await supabaseAdmin
-                        .from("profiles")
-                        .select("wallet_balance_ngn")
-                        .eq("id", buyer.referred_by)
-                        .maybeSingle();
-                      await supabaseAdmin
-                        .from("profiles")
-                        .update({ wallet_balance_ngn: Number(refp?.wallet_balance_ngn ?? 0) + commission })
-                        .eq("id", buyer.referred_by);
-                      console.log(`[paystack-webhook] credited NGN${commission} to ${buyer.referred_by}`);
-                    } else if (!txErr.message.includes("duplicate")) {
-                      console.error("[paystack-webhook] commission insert failed:", txErr);
-                    }
-                  }
-                }
-              }
-            } catch (e) {
-              console.error("[paystack-webhook] commission flow error:", e);
-            }
-
-            // Forward to Make for cross-channel attribution & automations.
-            const meta = (event.data?.metadata ?? {}) as Record<string, unknown>;
-
-            // Sovereign source of truth — Supabase revenue_events.
-            try {
-              await supabaseAdmin.from("revenue_events").insert({
-                reference: ref,
-                rsid: (meta.rsid as string) ?? null,
-                sku: (meta.sku as string) ?? productId,
-                variant: (meta.variant as string) ?? null,
-                amount_ngn: amountNGN,
-                currency: "NGN",
-                utm_source: (meta.utm_source as string) ?? null,
-                utm_medium: (meta.utm_medium as string) ?? null,
-                utm_campaign: (meta.utm_campaign as string) ?? null,
-                utm_content: (meta.utm_content as string) ?? null,
-                utm_term: (meta.utm_term as string) ?? null,
-                funnel_origin: (meta.funnel_origin as string) ?? "resofit",
-                customer_email: email ?? null,
-                raw: event.data as unknown as Record<string, unknown> as never,
-              });
-            } catch (e) {
-              console.error("[paystack-webhook] revenue_events insert failed:", e);
-            }
+            // Referral commissions and revenue events are written by the verified-success
+            // database triggers on public.payments; do not write legacy wallet tables here.
 
             await forwardToMake("payment_success", {
               reference: ref,
