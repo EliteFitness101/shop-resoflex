@@ -118,7 +118,6 @@ function ProductPage() {
         amountKobo: total * 100,
         productId: product.id,
         productName: `${product.name}${resolution.variant ? ` [${resolution.variant}]` : ""}${qty > 1 ? ` ×${qty}${isBulk ? " (bulk)" : ""}` : ""}`,
-        userId: user?.id ?? null,
         sku: resolution.sku,
         variant: resolution.variant,
         quantity: qty,

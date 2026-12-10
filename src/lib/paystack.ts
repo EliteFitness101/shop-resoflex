@@ -2,13 +2,13 @@
 // server-side /transaction/initialize call.
 import { initiatePaystackPayment, verifyPaystackPayment } from "./paystack.functions";
 import { ensureAttribution } from "./attribution";
+import { supabase } from "@/integrations/supabase/client";
 
 export interface PaystackInitInput {
   email: string;
   amountKobo: number;
   productId: string;
   productName: string;
-  userId?: string | null;
   sku?: string | null;
   variant?: string | null;
   quantity?: number;
@@ -21,10 +21,13 @@ export async function initiatePayment(input: PaystackInitInput): Promise<{
   const origin =
     typeof window !== "undefined" ? window.location.origin : "https://store.resofit.fit";
   const attribution = typeof window !== "undefined" ? ensureAttribution() : null;
+  const { data: { session } } = typeof window !== "undefined"
+    ? await supabase.auth.getSession()
+    : { data: { session: null } };
   return initiatePaystackPayment({
     data: {
       ...input,
-      userId: input.userId ?? null,
+      authToken: session?.access_token ?? null,
       callbackOrigin: origin,
       attribution: attribution
         ? {
@@ -35,6 +38,8 @@ export async function initiatePayment(input: PaystackInitInput): Promise<{
             utm_content: attribution.utm_content,
             utm_term: attribution.utm_term,
             funnel_origin: attribution.funnel_origin,
+            ref_code: attribution.ref_code,
+            referral_captured_at: attribution.first_touch_at,
           }
         : null,
       sku: input.sku ?? input.productId,

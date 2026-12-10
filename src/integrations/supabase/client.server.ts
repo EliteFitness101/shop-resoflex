@@ -9,7 +9,14 @@ function createSupabaseAdminClient() {
   // Prefer modern Supabase server secret naming, while retaining a backward-compatible
   // fallback so an existing deployment is not broken during secret migration.
   const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const isPreview = process.env.VERCEL_ENV === "preview";
+  const productionProjectHost = "vbqjvmnhdtdhmeeudqnn.supabase.co";
+  if (isPreview && (!SUPABASE_URL || SUPABASE_URL.includes("preview-disabled.invalid") || SUPABASE_URL.includes(productionProjectHost))) {
+    throw new Error("Privileged Supabase access is disabled for Preview until an isolated database is configured.");
+  }
+  const SUPABASE_SERVICE_ROLE_KEY = isPreview
+    ? process.env.SUPABASE_SERVICE_ROLE_KEY
+    : process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
     const missing = [

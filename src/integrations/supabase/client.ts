@@ -7,6 +7,13 @@ function createSupabaseClient() {
   // Fall back to process.env for SSR (server-side rendering)
   const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
   const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
+  const productionProjectHost = "vbqjvmnhdtdhmeeudqnn.supabase.co";
+  const isPreviewDeployment = typeof window !== "undefined"
+    ? window.location.hostname.endsWith(".vercel.app")
+    : process.env.VERCEL_ENV === "preview";
+  if (isPreviewDeployment && SUPABASE_URL?.includes(productionProjectHost)) {
+    throw new Error("Preview browser access to production Supabase is blocked.");
+  }
 
   if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
     const missing = [

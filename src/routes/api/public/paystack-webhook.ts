@@ -56,31 +56,78 @@ async function forwardToMake(event: string, payload: Record<string, unknown>) {
   }
 }
 
-// Real Paystack webhook. Verifies HMAC SHA512 of the raw body with
-// PAYSTACK_SECRET_KEY, then persists the order and mints a signed asset URL.
+// Real Paystack webhook. Verifies Paystack-Signature with the webhook signing secret
+// or legacy X-Paystack-Signature with PAYSTACK_SECRET_KEY before processing the raw body.
 // Configure: Paystack dashboard → Settings → API & Webhooks → URL:
 //   https://store.resofit.fit/api/public/paystack-webhook
 export const Route = createFileRoute("/api/public/paystack-webhook")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const secret = process.env.PAYSTACK_SECRET_KEY;
-        if (!secret) {
-          console.error("[paystack-webhook] PAYSTACK_SECRET_KEY not configured");
-          return new Response("Server not configured", { status: 500 });
+        const modernSignature = request.headers.get("paystack-signature");
+        const legacySignature = request.headers.get("x-paystack-signature");
+        const modernSecret = process.env.PAYSTACK_WEBHOOK_SIGNING_SECRET;
+        const legacySecret = process.env.PAYSTACK_SECRET_KEY;
+        if (!modernSignature && !legacySignature) return new Response("Missing signature", { status: 401 });
+        if (modernSignature && !modernSecret && !legacySignature) {
+          console.error("[paystack-webhook] Paystack-Signature present but PAYSTACK_WEBHOOK_SIGNING_SECRET is not configured");
+          return new Response("Webhook signing secret not configured", { status: 500 });
+        }
+        if (!modernSecret && !legacySecret) {
+          console.error("[paystack-webhook] no Paystack webhook verification secret is configured");
+          return new Response("Webhook signing secret not configured", { status: 500 });
         }
 
-        const signature = request.headers.get("x-paystack-signature");
-        if (!signature) return new Response("Missing signature", { status: 401 });
+        const rawBody = Buffer.from(await request.arrayBuffer());
+        let valid = false;
 
-        const rawBody = await request.text();
-        const expected = createHmac("sha512", secret).update(rawBody).digest("hex");
-        const sigBuf = Buffer.from(signature, "hex");
-        const expBuf = Buffer.from(expected, "hex");
-        if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
+        if (modernSignature && modernSecret) {
+          const parts = modernSignature.split(",").map((part) => part.trim());
+          const timestampPart = parts.find((part) => part.startsWith("t="))?.slice(2) ?? "";
+          const timestamp = Number(timestampPart);
+          const nowSeconds = Math.floor(Date.now() / 1000);
+          const signatureValues = parts
+            .filter((part) => part.startsWith("v1="))
+            .map((part) => {
+              const value = part.slice(3);
+              const separator = value.indexOf(":");
+              return separator >= 0 ? value.slice(separator + 1) : "";
+            })
+            .filter((value) => /^[a-f0-9]{128}$/i.test(value));
+
+          if (
+            Number.isSafeInteger(timestamp) &&
+            Math.abs(nowSeconds - timestamp) <= 300 &&
+            signatureValues.length > 0
+          ) {
+            const expected = createHmac("sha512", modernSecret)
+              .update(timestampPart + ".")
+              .update(rawBody)
+              .digest();
+            valid = signatureValues.some((value) => {
+              const received = Buffer.from(value, "hex");
+              return received.length === expected.length && timingSafeEqual(expected, received);
+            });
+          }
+        }
+
+        // While Paystack still sends the legacy header, accept it as a safe
+        // migration fallback if the modern signing secret is not yet present
+        // or if the modern signature does not validate.
+        if (!valid && legacySignature && legacySecret) {
+          const expected = createHmac("sha512", legacySecret).update(rawBody).digest();
+          const received = Buffer.from(legacySignature, "hex");
+          valid =
+            /^[a-f0-9]{128}$/i.test(legacySignature) &&
+            received.length === expected.length &&
+            timingSafeEqual(expected, received);
+        }
+
+        if (!valid) {
           console.warn("[paystack-webhook] Invalid signature");
           return new Response("Invalid signature", { status: 401 });
         }
+        const rawBodyText = rawBody.toString("utf8");
 
         let event: {
           event: string;
@@ -88,12 +135,16 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
             reference?: string;
             amount?: number;
             currency?: string;
+            fees?: number;
+            paid_at?: string;
+            paidAt?: string;
+            gateway_response?: string;
             customer?: { email?: string };
             metadata?: Record<string, unknown>;
           };
         };
         try {
-          event = JSON.parse(rawBody);
+          event = JSON.parse(rawBodyText);
         } catch {
           return new Response("Invalid JSON", { status: 400 });
         }
@@ -104,7 +155,7 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
             const amountMinor = Number(event.data?.amount ?? 0);
             const amountNGN = amountMinor / 100;
             const email = event.data?.customer?.email;
-            if (!ref || amountMinor <= 0 || event.data?.currency !== "NGN") {
+            if (!ref || !Number.isSafeInteger(amountMinor) || amountMinor <= 0 || event.data?.currency !== "NGN") {
               return new Response("Invalid payment payload", { status: 400 });
             }
 
@@ -118,13 +169,85 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
               return new Response("Order lookup failed", { status: 500 });
             }
             if (!existingOrder) return new Response("Order not found", { status: 404 });
-            if (!["pending", "paid"].includes(String(existingOrder.status))) {
+            if (!["pending", "paid", "failed"].includes(String(existingOrder.status))) {
               return new Response("Order is not payable", { status: 409 });
             }
             if (Math.round(Number(existingOrder.amount_ngn) * 100) !== amountMinor) {
               console.warn(`[paystack-webhook] amount mismatch ref=${ref}`);
               return new Response("Verified amount mismatch", { status: 409 });
             }
+
+            const productId = String(existingOrder.product_id);
+
+            // The central payments ledger is the verified-success integration
+            // point. Its database triggers create referral attribution,
+            // revenue events, entitlement and fulfillment records idempotently.
+            const meta = (event.data?.metadata ?? {}) as Record<string, unknown>;
+            const feesMinor =
+              typeof event.data?.fees === "number" &&
+              Number.isSafeInteger(event.data.fees) &&
+              event.data.fees >= 0 &&
+              event.data.fees <= amountMinor
+                ? event.data.fees
+                : null;
+            if (event.data?.fees != null && feesMinor == null) {
+              return new Response("Invalid payment fee payload", { status: 400 });
+            }
+
+            let paymentUserId: string | null = null;
+            if (existingOrder.user_id) {
+              const { data: buyerProfile, error: buyerProfileError } = await supabaseAdmin
+                .from("profiles")
+                .select("id")
+                .eq("id", existingOrder.user_id)
+                .maybeSingle();
+              if (buyerProfileError) {
+                console.error("[paystack-webhook] buyer profile lookup failed:", buyerProfileError);
+                return new Response("Buyer identity lookup failed", { status: 500 });
+              }
+              paymentUserId = buyerProfile?.id ?? null;
+              if (!paymentUserId) {
+                console.warn(`[paystack-webhook] no profile row for authenticated buyer ref=${ref}; referral attribution will be unavailable`);
+              }
+            }
+
+            const providerPaidAt = event.data?.paid_at ?? event.data?.paidAt;
+            const paidAt =
+              typeof providerPaidAt === "string" && !Number.isNaN(Date.parse(providerPaidAt))
+                ? providerPaidAt
+                : new Date().toISOString();
+            const paymentPayload = {
+              user_id: paymentUserId,
+              amount: amountNGN,
+              currency: "NGN",
+              status: "success",
+              paystack_ref: ref,
+              order_id: ref,
+              customer_email: email ?? existingOrder.customer_email,
+              gateway_response: event.data?.gateway_response ?? "Paystack charge.success",
+              paid_at: paidAt,
+              product_sku: productId,
+              funnel_origin: typeof meta.funnel_origin === "string" ? meta.funnel_origin : "resoflex_store",
+              gross_amount: amountMinor,
+              gateway_fee: feesMinor,
+              net_amount: feesMinor == null ? null : amountMinor - feesMinor,
+              rsid: typeof meta.rsid === "string" ? meta.rsid : null,
+              final_selling_price_ngn: amountNGN,
+              metadata: {
+                ...meta,
+                store_order_id: existingOrder.id,
+                order_reference: ref,
+                payment_source: "store_resofit_fit",
+              },
+            };
+            const { error: paymentError } = await supabaseAdmin
+              .from("payments")
+              .upsert(paymentPayload, { onConflict: "paystack_ref" });
+            if (paymentError) {
+              console.error("[paystack-webhook] central payment ledger write failed:", paymentError);
+              return new Response("Payment ledger write failed; retry webhook", { status: 500 });
+            }
+
             const priorPaystackData = existingOrder.paystack_data && typeof existingOrder.paystack_data === "object"
               ? existingOrder.paystack_data as Record<string, unknown>
               : {};
@@ -137,8 +260,6 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
 
             // The stored order is authoritative for SKU and amount. Never mint a
             // delivery token from untrusted Paystack metadata or a request Host header.
-            const productId = String(existingOrder.product_id);
-            let updated: any = existingOrder;
 
             if (existingOrder.status !== "paid") {
               let downloadUrl: string | null = null;
@@ -172,7 +293,7 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
                   customer_email: email ?? existingOrder.customer_email ?? undefined,
                 })
                 .eq("reference", ref)
-                .eq("status", "pending")
+                .in("status", ["pending", "failed"])
                 .select("id,user_id,product_id,status")
                 .maybeSingle();
 
@@ -180,9 +301,7 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
                 console.error("[paystack-webhook] order update failed:", updateError);
                 return new Response("Order update failed", { status: 500 });
               }
-              if (paidOrder) {
-                updated = paidOrder;
-              } else {
+              if (!paidOrder) {
                 const { data: latestOrder, error: latestError } = await supabaseAdmin
                   .from("orders")
                   .select("id,user_id,product_id,status")
@@ -191,7 +310,6 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
                 if (latestError || latestOrder?.status !== "paid") {
                   return new Response("Order state changed; retry webhook", { status: 409 });
                 }
-                updated = latestOrder;
               }
             } else {
               const { error: markError } = await supabaseAdmin
@@ -213,77 +331,8 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
 
             console.log(`[paystack-webhook] charge.success ref=${ref} amount=NGN${amountNGN}`);
 
-            // Credit referral commission to the buyer's referrer, if any.
-            try {
-              if (updated?.user_id) {
-                const { data: buyer } = await supabaseAdmin
-                  .from("profiles")
-                  .select("referred_by, full_name")
-                  .eq("id", updated.user_id)
-                  .maybeSingle();
-                if (buyer?.referred_by) {
-                  const { data: prod } = await supabaseAdmin
-                    .from("products")
-                    .select("commission_pct, name")
-                    .eq("sku", productId)
-                    .maybeSingle();
-                  const pct = Number(prod?.commission_pct ?? 0);
-                  if (pct > 0 && amountNGN > 0) {
-                    const commission = Math.round((amountNGN * pct) / 100);
-                    const { error: txErr } = await supabaseAdmin
-                      .from("wallet_transactions")
-                      .insert({
-                        user_id: buyer.referred_by,
-                        amount_ngn: commission,
-                        kind: "commission",
-                        order_id: updated.id,
-                        note: `${pct}% on ${prod?.name ?? productId}`,
-                      });
-                    if (!txErr) {
-                      const { data: refp } = await supabaseAdmin
-                        .from("profiles")
-                        .select("wallet_balance_ngn")
-                        .eq("id", buyer.referred_by)
-                        .maybeSingle();
-                      await supabaseAdmin
-                        .from("profiles")
-                        .update({ wallet_balance_ngn: Number(refp?.wallet_balance_ngn ?? 0) + commission })
-                        .eq("id", buyer.referred_by);
-                      console.log(`[paystack-webhook] credited NGN${commission} to ${buyer.referred_by}`);
-                    } else if (!txErr.message.includes("duplicate")) {
-                      console.error("[paystack-webhook] commission insert failed:", txErr);
-                    }
-                  }
-                }
-              }
-            } catch (e) {
-              console.error("[paystack-webhook] commission flow error:", e);
-            }
-
-            // Forward to Make for cross-channel attribution & automations.
-            const meta = (event.data?.metadata ?? {}) as Record<string, unknown>;
-
-            // Sovereign source of truth — Supabase revenue_events.
-            try {
-              await supabaseAdmin.from("revenue_events").insert({
-                reference: ref,
-                rsid: (meta.rsid as string) ?? null,
-                sku: (meta.sku as string) ?? productId,
-                variant: (meta.variant as string) ?? null,
-                amount_ngn: amountNGN,
-                currency: "NGN",
-                utm_source: (meta.utm_source as string) ?? null,
-                utm_medium: (meta.utm_medium as string) ?? null,
-                utm_campaign: (meta.utm_campaign as string) ?? null,
-                utm_content: (meta.utm_content as string) ?? null,
-                utm_term: (meta.utm_term as string) ?? null,
-                funnel_origin: (meta.funnel_origin as string) ?? "resofit",
-                customer_email: email ?? null,
-                raw: event.data as unknown as Record<string, unknown> as never,
-              });
-            } catch (e) {
-              console.error("[paystack-webhook] revenue_events insert failed:", e);
-            }
+            // Referral commissions and revenue events are written by the verified-success
+            // database triggers on public.payments; do not write legacy wallet tables here.
 
             await forwardToMake("payment_success", {
               reference: ref,
@@ -304,7 +353,7 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
           case "charge.failed": {
             const ref = event.data?.reference;
             if (ref) {
-              await supabaseAdmin.from("orders").update({ status: "failed" }).eq("reference", ref);
+              await supabaseAdmin.from("orders").update({ status: "failed" }).eq("reference", ref).eq("status", "pending");
             }
             const meta = (event.data?.metadata ?? {}) as Record<string, unknown>;
             await forwardToMake("payment_failed", {

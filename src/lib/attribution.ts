@@ -15,6 +15,7 @@ export interface Attribution {
   first_touch_at: string;
   last_touch_at: string;
   referrer: string | null;
+  ref_code: string | null;
 }
 
 function uid(): string {
@@ -30,6 +31,7 @@ function readUTM(url: URL) {
     utm_content: p.get("utm_content"),
     utm_term: p.get("utm_term"),
     funnel_origin: p.get("funnel_origin") ?? p.get("funnel") ?? null,
+    ref_code: p.get("ref"),
   };
 }
 
@@ -49,6 +51,7 @@ export function ensureAttribution(): Attribution {
       utm_content: null, utm_term: null, funnel_origin: null,
       first_touch_at: new Date().toISOString(), last_touch_at: new Date().toISOString(),
       referrer: null,
+      ref_code: null,
     };
   }
   const now = new Date().toISOString();
@@ -67,6 +70,7 @@ export function ensureAttribution(): Attribution {
       utm_content: utm.utm_content ?? existing.utm_content,
       utm_term: utm.utm_term ?? existing.utm_term,
       funnel_origin: utm.funnel_origin ?? existing.funnel_origin ?? "resofit",
+      ref_code: existing.ref_code ?? utm.ref_code,
     };
     try { localStorage.setItem(KEY, JSON.stringify(merged)); } catch {}
     return merged;
@@ -82,6 +86,7 @@ export function ensureAttribution(): Attribution {
     first_touch_at: now,
     last_touch_at: now,
     referrer: document.referrer || null,
+    ref_code: utm.ref_code,
   };
   try { localStorage.setItem(KEY, JSON.stringify(fresh)); } catch {}
   return fresh;
@@ -98,6 +103,7 @@ export function decorateUrl(href: string): string {
     if (a.utm_campaign) u.searchParams.set("utm_campaign", a.utm_campaign);
     if (a.utm_medium) u.searchParams.set("utm_medium", a.utm_medium);
     if (a.funnel_origin) u.searchParams.set("funnel_origin", a.funnel_origin);
+    if (a.ref_code) u.searchParams.set("ref", a.ref_code);
     return u.toString();
   } catch {
     return href;

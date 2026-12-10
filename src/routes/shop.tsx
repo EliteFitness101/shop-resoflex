@@ -8,7 +8,6 @@ import { RouteErrorBoundary, RouteSkeleton } from "@/components/RouteFallbacks";
 import { PersonalizedPanel } from "@/components/PersonalizedPanel";
 import { usePersonalization } from "@/hooks/use-personalization";
 
-import { products as mockProducts } from "@/lib/mock-data";
 import { listProducts, type DbProduct } from "@/lib/products.functions";
 import type { Product } from "@/lib/types";
 import heroShop from "@/assets/hero-shop.jpg";
@@ -48,9 +47,9 @@ export const Route = createFileRoute("/shop")({
   loader: async () => {
     try {
       const result = await listProducts();
-      return { liveProducts: result.products.map(toStoreProduct) };
+      return { liveProducts: result.products.map(toStoreProduct), catalogAvailable: true };
     } catch {
-      return { liveProducts: [] as Product[] };
+      return { liveProducts: [] as Product[], catalogAvailable: false };
     }
   },
   pendingComponent: () => <RouteSkeleton rows={6} />,
@@ -71,7 +70,8 @@ export const Route = createFileRoute("/shop")({
 });
 
 function Shop() {
-  const { liveProducts } = Route.useLoaderData();
+  const { liveProducts, catalogAvailable } = Route.useLoaderData();
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const { category: selectedCategory } = Route.useSearch();
   const navigate = useNavigate();
   const [refreshedProducts, setRefreshedProducts] = useState<Product[] | null>(null);
@@ -97,20 +97,17 @@ function Shop() {
 
   useEffect(() => {
     listProducts()
-      .then((r) => setRefreshedProducts(r.products.map(toStoreProduct)))
-      .catch(() => {});
+      .then((r) => {
+        setRefreshedProducts(r.products.map(toStoreProduct));
+        setRefreshFailed(false);
+      })
+      .catch(() => setRefreshFailed(true));
   }, []);
 
-  // Production source of truth is the canonical ResoFit catalog. The bundled
-  // Lovable/mock catalog remains only as an explicit fallback if the canonical
-  // catalog endpoint is temporarily unavailable.
+  // Only published canonical catalog records are purchasable. An unavailable
+  // catalog must never be replaced with bundled demo/mock products.
   const products = useMemo(() => {
-    const baseProducts =
-      refreshedProducts && refreshedProducts.length > 0
-        ? refreshedProducts
-        : liveProducts.length > 0
-          ? liveProducts
-          : mockProducts;
+    const baseProducts = refreshedProducts ?? liveProducts;
 
     if (!persona.hasProfile) return baseProducts;
 
@@ -171,7 +168,9 @@ function Shop() {
           </div>
         ) : (
           <div className="rounded-xl border border-gold/20 bg-card/40 p-6 text-sm text-muted-foreground">
-            No products are currently available in this category. Try another category or view the full catalog.
+            {refreshFailed || !catalogAvailable
+              ? "The canonical catalog is temporarily unavailable. No demo products are shown and checkout remains unavailable until the catalog responds."
+              : "No published products are currently available in this category. Try another category or view the full catalog."}
             <div className="mt-4"><Link to="/shop" search={{ category: undefined }} className="text-gold font-mono uppercase tracking-widest text-xs hover:underline">View all products →</Link></div>
           </div>
         )}
