@@ -16,7 +16,7 @@ function toStoreProduct(product: DbProduct): Product {
   const allowedCategories = new Set(["supplement", "gear", "program", "digital", "other"]);
   const category = allowedCategories.has(String(product.category).toLowerCase())
     ? (String(product.category).toLowerCase() as Product["category"])
-    : "gear";
+    : "other";
 
   return {
     id: product.id,
@@ -34,7 +34,7 @@ function toStoreProduct(product: DbProduct): Product {
   };
 }
 
-const SHOP_CATEGORIES = ["gear", "program", "digital", "supplement"] as const;
+const SHOP_CATEGORIES = ["gear", "program", "digital", "supplement", "other"] as const;
 type ShopCategory = (typeof SHOP_CATEGORIES)[number];
 
 export const Route = createFileRoute("/shop")({
@@ -56,10 +56,10 @@ export const Route = createFileRoute("/shop")({
   errorComponent: ({ error, reset }) => <RouteErrorBoundary error={error} reset={reset} />,
   head: () => ({
     meta: [
-      { title: "Tactical Commerce Arsenal — ResoFlex™ Hardware Ecosystem" },
-      { name: "description", content: "Access premium high-performance fitness hardware arrays and digital SaaS expansion tools built for absolute biometric telemetry tracking." },
-      { property: "og:title", content: "Tactical Commerce Arsenal — ResoFlex™ Hardware Ecosystem" },
-      { property: "og:description", content: "Access premium high-performance fitness hardware arrays and digital SaaS expansion tools built for absolute biometric telemetry tracking." },
+      { title: "ResoFlex Product Catalog" },
+      { name: "description", content: "Browse published ResoFlex equipment, training programs, digital products, nutrition and recovery offers." },
+      { property: "og:title", content: "ResoFlex Product Catalog" },
+      { property: "og:description", content: "Browse published ResoFlex products and confirm current price and availability on each product page." },
       { property: "og:url", content: "https://store.resofit.fit/shop" },
       { property: "og:image", content: `https://store.resofit.fit${heroShop}` },
       { name: "twitter:card", content: "summary_large_image" },
@@ -100,9 +100,8 @@ function Shop() {
       .catch(() => {});
   }, []);
 
-  // Production source of truth is the canonical ResoFit catalog. The bundled
-  // Lovable/mock catalog remains only as an explicit fallback if the canonical
-  // catalog endpoint is temporarily unavailable.
+  // The canonical ResoFit catalog is the only storefront product source.
+  // No mock or sample products are substituted when the canonical feed fails.
   const products = useMemo(() => {
     const baseProducts = refreshedProducts ?? liveProducts;
 
@@ -129,9 +128,9 @@ function Shop() {
   return (
     <>
       <RouteHero
-        eyebrow="ARSENAL · LIVE INVENTORY"
-        title="Tactical Commerce Arsenal"
-        subtitle="Premium high-performance fitness hardware arrays and digital SaaS expansion tools — built for absolute biometric telemetry tracking."
+        eyebrow="CANONICAL PRODUCT CATALOG"
+        title="ResoFlex Product Catalog"
+        subtitle="Browse published equipment, training programs, digital products, nutrition and recovery offers. Confirm current price, product details and availability on each product page."
         ctaLabel="Equip Operator Node"
         ctaHref="#arsenal-grid"
         image={heroShop}
