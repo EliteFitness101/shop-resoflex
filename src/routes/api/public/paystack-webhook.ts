@@ -107,7 +107,7 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
             const amountMinor = Number(event.data?.amount ?? 0);
             const amountNGN = amountMinor / 100;
             const email = event.data?.customer?.email;
-            if (!ref || amountMinor <= 0 || event.data?.currency !== "NGN") {
+            if (!ref || !Number.isSafeInteger(amountMinor) || amountMinor <= 0 || event.data?.currency !== "NGN") {
               return new Response("Invalid payment payload", { status: 400 });
             }
 
@@ -121,7 +121,7 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
               return new Response("Order lookup failed", { status: 500 });
             }
             if (!existingOrder) return new Response("Order not found", { status: 404 });
-            if (!["pending", "paid"].includes(String(existingOrder.status))) {
+            if (!["pending", "paid", "failed"].includes(String(existingOrder.status))) {
               return new Response("Order is not payable", { status: 409 });
             }
             if (Math.round(Number(existingOrder.amount_ngn) * 100) !== amountMinor) {
@@ -244,7 +244,7 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
                   customer_email: email ?? existingOrder.customer_email ?? undefined,
                 })
                 .eq("reference", ref)
-                .eq("status", "pending")
+                .in("status", ["pending", "failed"])
                 .select("id,user_id,product_id,status")
                 .maybeSingle();
 
@@ -304,7 +304,7 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
           case "charge.failed": {
             const ref = event.data?.reference;
             if (ref) {
-              await supabaseAdmin.from("orders").update({ status: "failed" }).eq("reference", ref);
+              await supabaseAdmin.from("orders").update({ status: "failed" }).eq("reference", ref).eq("status", "pending");
             }
             const meta = (event.data?.metadata ?? {}) as Record<string, unknown>;
             await forwardToMake("payment_failed", {
