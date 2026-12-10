@@ -21,13 +21,17 @@ export const issueAssetDownload = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<AssetDeliveryResult> => {
     const { data: order, error: orderError } = await supabaseAdmin
       .from("orders")
-      .select("reference,status,product_id,product_name,customer_email")
+      .select("reference,status,product_id,product_name,customer_email,paystack_data")
       .eq("reference", data.reference)
       .maybeSingle();
 
     if (orderError) throw new Error("ORDER_LOOKUP_FAILED");
     if (!order) throw new Error("ORDER_NOT_FOUND");
     if (order.status !== "paid") throw new Error("ORDER_NOT_PAID");
+    const paystackData = order.paystack_data && typeof order.paystack_data === "object"
+      ? (order.paystack_data as Record<string, unknown>)
+      : {};
+    if (paystackData.webhook_processed !== true) throw new Error("WEBHOOK_CONFIRMATION_REQUIRED");
     if (String(order.product_id) !== data.productId) throw new Error("ORDER_PRODUCT_MISMATCH");
 
     const { data: job, error: jobError } = await (supabaseAdmin as any)
