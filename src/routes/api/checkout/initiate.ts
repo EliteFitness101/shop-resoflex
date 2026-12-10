@@ -2,13 +2,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getCanonicalProduct, priceNgnMinor } from "@/lib/catalog-canonical.server";
+import { resolveOptionalSupabaseUser } from "@/lib/optional-auth.server";
 
 const PAYSTACK_BASE = "https://api.paystack.co";
 const CANONICAL_STORE_ORIGIN = "https://store.resofit.fit";
 const Input = z.object({
   email: z.string().email().max(200),
   sku: z.string().min(1).max(64),
-  userId: z.string().uuid().nullable().optional(),
   quantity: z.number().int().positive().max(99).default(1),
   attribution: z.record(z.string().max(128)).optional(),
 });
@@ -19,6 +19,16 @@ export const Route = createFileRoute("/api/checkout/initiate")({
       POST: async ({ request }) => {
         try {
           const data = Input.parse(await request.json());
+          const authorization = request.headers.get("authorization");
+          if (authorization && (!authorization.startsWith("Bearer ") || !authorization.slice(7).trim())) {
+            return Response.json({ error: "Unauthorized" }, { status: 401 });
+          }
+          let identity: Awaited<ReturnType<typeof resolveOptionalSupabaseUser>>;
+          try {
+            identity = await resolveOptionalSupabaseUser(authorization?.slice(7) ?? null);
+          } catch {
+            return Response.json({ error: "Unauthorized" }, { status: 401 });
+          }
           if (!process.env.PAYSTACK_SECRET_KEY) throw new Error("PAYSTACK_SECRET_KEY not configured");
 
           const product = await getCanonicalProduct(data.sku);
@@ -27,7 +37,7 @@ export const Route = createFileRoute("/api/checkout/initiate")({
           const reference = `RSFX-${crypto.randomUUID().replaceAll("-", "").slice(0, 24).toUpperCase()}`;
 
           const { error } = await supabaseAdmin.from("orders").insert({
-            user_id: data.userId ?? null,
+            user_id: identity.userId,
             reference,
             product_id: product.sku,
             product_name: product.name,
@@ -53,9 +63,11 @@ export const Route = createFileRoute("/api/checkout/initiate")({
                 sku: product.sku,
                 productName: product.name,
                 handle: product.handle ?? null,
-                userId: data.userId ?? null,
+                ...data.attribution,
+                ref: data.attribution?.ref_code ?? data.attribution?.ref ?? null,
+                referral_captured_at: data.attribution?.referral_captured_at ?? null,
+                userId: identity.userId,
                 quantity: data.quantity,
-                attribution: data.attribution ?? null,
               },
             }),
           });
