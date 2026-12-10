@@ -5,6 +5,7 @@ import { GoldButton } from "@/components/GoldButton";
 import { TacticalPanel } from "@/components/TacticalPanel";
 import { track } from "@/lib/analytics";
 import { ensureAttribution } from "@/lib/attribution";
+import { useAuth } from "@/hooks/use-auth";
 import { ArrowRight, MessageCircle, ShieldCheck, Sparkles } from "lucide-react";
 
 const WHATSAPP_E164 = "2348132255842";
@@ -146,6 +147,7 @@ function NotFoundSKU() {
 
 function ProductRoute() {
   const { sku, canonical, images, heroImage, recommendation } = Route.useLoaderData();
+  const { session } = useAuth();
   const [activeImage, setActiveImage] = useState<string | null>(heroImage);
   const [imageFailed, setImageFailed] = useState(false);
   useEffect(() => { setActiveImage(heroImage); setImageFailed(false); }, [heroImage]);
@@ -175,11 +177,26 @@ function ProductRoute() {
     }
     setCheckingOut(true);
     try {
-      ensureAttribution();
+      const attribution = ensureAttribution();
+      const attributionPayload = Object.fromEntries(
+        Object.entries({
+          rsid: attribution.rsid,
+          utm_source: attribution.utm_source,
+          utm_medium: attribution.utm_medium,
+          utm_campaign: attribution.utm_campaign,
+          utm_content: attribution.utm_content,
+          utm_term: attribution.utm_term,
+          funnel_origin: attribution.funnel_origin,
+          ref_code: attribution.ref_code,
+          referral_captured_at: attribution.first_touch_at,
+        }).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+      );
+      const headers: Record<string, string> = { "content-type": "application/json" };
+      if (session?.access_token) headers.authorization = `Bearer ${session.access_token}`;
       const response = await fetch("/api/checkout/initiate", {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), sku: canonical.sku, quantity: qty }),
+        headers,
+        body: JSON.stringify({ email: email.trim(), sku: canonical.sku, quantity: qty, attribution: attributionPayload }),
       });
       const body = await response.json();
       if (!response.ok || !body.authorizationUrl) throw new Error(body.error || "Checkout initialization failed");
