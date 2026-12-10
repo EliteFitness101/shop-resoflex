@@ -86,7 +86,7 @@ function Landing() {
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 pt-14 pb-20 md:pt-24 md:pb-32 text-center">
           <div className="text-telemetry mb-4 inline-flex items-center gap-2">
             <span className="size-1.5 rounded-full bg-gold animate-pulse" />
-            SYSTEM ONLINE · LAGOS · ABUJA · PORT HARCOURT
+            RESOFLEX · NIGERIA
           </div>
           <h1 className="font-display text-4xl sm:text-6xl md:text-7xl font-bold tracking-tighter">
             Engineer your <span className="text-gold">sovereign</span><br className="hidden sm:block" /> physical state.
