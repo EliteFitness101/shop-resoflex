@@ -56,8 +56,8 @@ async function forwardToMake(event: string, payload: Record<string, unknown>) {
   }
 }
 
-// Real Paystack webhook. Verifies HMAC SHA512 of the raw body with
-// PAYSTACK_SECRET_KEY, then persists the order and mints a signed asset URL.
+// Real Paystack webhook. Verifies Paystack-Signature with the webhook signing secret
+// or legacy X-Paystack-Signature with PAYSTACK_SECRET_KEY before processing the raw body.
 // Configure: Paystack dashboard → Settings → API & Webhooks → URL:
 //   https://store.resofit.fit/api/public/paystack-webhook
 export const Route = createFileRoute("/api/public/paystack-webhook")({
@@ -78,14 +78,51 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
         }
         if (!signature) return new Response("Missing signature", { status: 401 });
 
-        const rawBody = await request.text();
-        const expected = createHmac("sha512", secret).update(rawBody).digest("hex");
-        const sigBuf = Buffer.from(signature, "hex");
-        const expBuf = Buffer.from(expected, "hex");
-        if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
+        const rawBody = Buffer.from(await request.arrayBuffer());
+        let valid = false;
+
+        if (modernSignature) {
+          const parts = modernSignature.split(",").map((part) => part.trim());
+          const timestampPart = parts.find((part) => part.startsWith("t="))?.slice(2);
+          const timestamp = Number(timestampPart);
+          const nowSeconds = Math.floor(Date.now() / 1000);
+          const signatureValues = parts
+            .filter((part) => part.startsWith("v1="))
+            .map((part) => {
+              const value = part.slice(3);
+              const separator = value.indexOf(":");
+              return separator >= 0 ? value.slice(separator + 1) : "";
+            })
+            .filter((value) => /^[a-f0-9]{128}$/i.test(value));
+
+          if (
+            Number.isSafeInteger(timestamp) &&
+            Math.abs(nowSeconds - timestamp) <= 300 &&
+            signatureValues.length > 0
+          ) {
+            const expected = createHmac("sha512", secret)
+              .update(String(timestamp) + ".")
+              .update(rawBody)
+              .digest();
+            valid = signatureValues.some((value) => {
+              const received = Buffer.from(value, "hex");
+              return received.length === expected.length && timingSafeEqual(expected, received);
+            });
+          }
+        } else {
+          const expected = createHmac("sha512", secret).update(rawBody).digest();
+          const received = Buffer.from(signature, "hex");
+          valid =
+            /^[a-f0-9]{128}$/i.test(signature) &&
+            received.length === expected.length &&
+            timingSafeEqual(expected, received);
+        }
+
+        if (!valid) {
           console.warn("[paystack-webhook] Invalid signature");
           return new Response("Invalid signature", { status: 401 });
         }
+        const rawBodyText = rawBody.toString("utf8");
 
         let event: {
           event: string;
@@ -102,7 +139,7 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
           };
         };
         try {
-          event = JSON.parse(rawBody);
+          event = JSON.parse(rawBodyText);
         } catch {
           return new Response("Invalid JSON", { status: 400 });
         }
