@@ -83,7 +83,7 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
 
         if (modernSignature && modernSecret) {
           const parts = modernSignature.split(",").map((part) => part.trim());
-          const timestampPart = parts.find((part) => part.startsWith("t="))?.slice(2);
+          const timestampPart = parts.find((part) => part.startsWith("t="))?.slice(2) ?? "";
           const timestamp = Number(timestampPart);
           const nowSeconds = Math.floor(Date.now() / 1000);
           const signatureValues = parts
@@ -101,7 +101,7 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
             signatureValues.length > 0
           ) {
             const expected = createHmac("sha512", modernSecret)
-              .update(String(timestamp) + ".")
+              .update(timestampPart + ".")
               .update(rawBody)
               .digest();
             valid = signatureValues.some((value) => {
