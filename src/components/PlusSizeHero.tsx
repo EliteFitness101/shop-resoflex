@@ -53,24 +53,20 @@ export function PlusSizeHero() {
               built for elite drip.
             </h1>
             <p className="mt-5 text-muted-foreground text-base sm:text-lg max-w-xl">
-              Adidas · Nike · ForzaFit. True-to-size cuts engineered for broad frames, lifters, and big-and-tall
-              streetwear curators. Flat ₦12,000 per piece — bulk drops to ₦8,500 from 10 units.
+              Performance-inspired styles for broad frames and extended-size shoppers. Available sizes,
+              current prices, stock and delivery options vary by product; confirm them on the product page.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Link to="/shop">
                 <GoldButton size="lg">Shop the Collection</GoldButton>
               </Link>
-              <a href="#bulk-tier">
-                <GoldButton size="lg" variant="outline">
-                  Bulk Pricing
-                </GoldButton>
-              </a>
+              <span className="text-xs font-mono uppercase tracking-widest text-muted-foreground">Product-specific pricing and availability</span>
             </div>
             <div className="mt-8 grid grid-cols-3 gap-3 max-w-md">
               {[
-                { Icon: Ruler, l: "3XL → 8XL" },
-                { Icon: ShieldCheck, l: "Original Stock" },
-                { Icon: Truck, l: "24–72h NG" },
+                { Icon: Ruler, l: "Sizes vary" },
+                { Icon: ShieldCheck, l: "Stock by product" },
+                { Icon: Truck, l: "Delivery at checkout" },
               ].map(({ Icon, l }) => (
                 <div
                   key={l}
