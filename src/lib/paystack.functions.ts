@@ -146,7 +146,7 @@ export const verifyPaystackPayment = createServerFn({ method: "POST" })
     // A provider-side verification is not the order-state authority. Only the
     // signed webhook may set webhook_processed and unlock delivery.
     if (order.status === "paid") return { status: "pending" as const };
-    if (order.status !== "pending") return { status: "failed" as const };
+    if (!["pending", "failed"].includes(String(order.status))) return { status: "failed" as const };
 
     const res = await fetch(
       `${PAYSTACK_BASE}/transaction/verify/${encodeURIComponent(data.reference)}`,
