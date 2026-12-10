@@ -19,10 +19,10 @@ import { Coins, Flame, Sparkles, ExternalLink } from "lucide-react";
 const CHATB2K_URL = "https://chatb2k.resofit.fit";
 
 function toStoreProduct(product: DbProduct): Product {
-  const allowedCategories = new Set(["supplement", "gear", "program", "digital"]);
+  const allowedCategories = new Set(["supplement", "gear", "program", "digital", "other"]);
   const category = allowedCategories.has(String(product.category).toLowerCase())
     ? (String(product.category).toLowerCase() as Product["category"])
-    : "gear";
+    : "other";
 
   return {
     id: product.id,
