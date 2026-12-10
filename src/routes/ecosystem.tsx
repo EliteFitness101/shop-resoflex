@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Sparkles, Heart, ShoppingBag, TrendingUp, Activity,
   Cpu, Archive, ArrowRight, ExternalLink, Gauge,
@@ -42,7 +42,7 @@ export const Route = createFileRoute("/ecosystem")({
   }),
 });
 
-type Status = "Growing" | "Active" | "Scaling" | "Expansion" | "Archive";
+type Status = "Link available" | "Not verified" | "Archive";
 
 type Node = {
   id: string;
@@ -57,21 +57,19 @@ type Node = {
 };
 
 const STATUS_DOT: Record<Status, string> = {
-  Growing:   "bg-emerald-400",
-  Active:    "bg-sky-400",
-  Scaling:   "bg-gold",
-  Expansion: "bg-fuchsia-400",
-  Archive:   "bg-muted-foreground",
+  "Link available": "bg-sky-400",
+  "Not verified": "bg-amber-400",
+  Archive: "bg-muted-foreground",
 };
 
 const NODES: Node[] = [
-  { id: "elite",     name: "Elite NG",            tag: "Creator Economy", desc: "Media, culture, modeling, brand partnerships and creator monetization.", metric: { label: "CREATORS", value: "1.2K+" }, Icon: Sparkles,    href: "/elite",     status: "Growing"   },
-  { id: "joy",       name: "Joy Reset",           tag: "AI Funnels",      desc: "AI transformation funnels, onboarding, lead nurturing and activation.",   metric: { label: "FUNNELS",  value: "ACTIVE" }, Icon: Heart,       href: "/autopilot", status: "Active"    },
-  { id: "shop",      name: "ResoFit Shop",        tag: "Commerce",        desc: "Digital products, wellness vaults, subscriptions and Paystack rails.",     metric: { label: "ORDERS",   value: "LIVE"   }, Icon: ShoppingBag, href: "/shop",      status: "Scaling"   },
-  { id: "evolution", name: "ResoFit Evolution",   tag: "Transformation",  desc: "Personal growth, wellness journeys and performance optimization.",         metric: { label: "PROGRAMS", value: "12" },     Icon: TrendingUp,  href: "/meals",     status: "Scaling"   },
-  { id: "resonance", name: "Resonance Fitness",   tag: "Core Brand",      desc: "Fitness, nutrition, recovery, heritage wellness and community impact.",    metric: { label: "REGIONS",  value: "3" },      Icon: Activity,    href: "/agents",    status: "Growing"   },
-  { id: "os",        name: "ResoFlex Unified OS", tag: "Infrastructure",  desc: "Analytics, AI engines, creator infra, commerce automation and vaults.",    metric: { label: "UPTIME",   value: "99.9%" }, Icon: Cpu,         href: "/",          status: "Expansion" },
-  { id: "legacy",    name: "ResoFit Legacy",      tag: "Foundation",      desc: "Original platform, innovation archive and ecosystem knowledge base.",       metric: { label: "SINCE",    value: "2019"   }, Icon: Archive,     href: "/elite",     status: "Archive"   },
+  { id: "elite", name: "Elite NG", tag: "Creator Economy", desc: "Media, culture, modeling, brand partnerships and creator monetization.", metric: { label: "OPERATING DATA", value: "Not connected" }, Icon: Sparkles, href: "/elite", status: "Not verified" },
+  { id: "joy", name: "Joy Reset", tag: "AI Funnels", desc: "AI transformation funnels, onboarding, lead nurturing and activation.", metric: { label: "EXECUTION DATA", value: "Not connected" }, Icon: Heart, href: "/autopilot", status: "Not verified" },
+  { id: "shop", name: "ResoFit Shop", tag: "Commerce", desc: "Published digital and physical products from the canonical catalog.", metric: { label: "CATALOG STATUS", value: "Published catalog" }, Icon: ShoppingBag, href: "/shop", status: "Link available" },
+  { id: "evolution", name: "ResoFit Evolution", tag: "Transformation", desc: "Personal growth, wellness journeys and performance programs.", metric: { label: "OPERATING DATA", value: "Not connected" }, Icon: TrendingUp, href: "/meals", status: "Not verified" },
+  { id: "resonance", name: "Resonance Fitness", tag: "Core Brand", desc: "Fitness, nutrition, recovery, heritage wellness and community impact.", metric: { label: "OPERATING DATA", value: "Not connected" }, Icon: Activity, href: "/agents", status: "Not verified" },
+  { id: "os", name: "ResoFlex Unified OS", tag: "Infrastructure", desc: "Analytics, AI engines, creator infrastructure, commerce automation and vaults.", metric: { label: "INTEGRATION STATUS", value: "Not verified" }, Icon: Cpu, href: "/", status: "Not verified" },
+  { id: "legacy", name: "ResoFit Legacy", tag: "Foundation", desc: "Original platform, innovation archive and ecosystem knowledge base.", metric: { label: "RECORD TYPE", value: "Historical archive" }, Icon: Archive, href: "/elite", status: "Archive" },
 ];
 
 // SVG node positions (viewBox 800x600), arranged as a halo around the OS hub.
@@ -98,60 +96,9 @@ const POS_M: Record<string, { x: number; y: number }> = {
 };
 
 
-const INVESTOR_METRICS = [
-  { label: "Ecosystem Reach",         value: 1_250_000, suffix: "+" },
-  { label: "Active Funnels",          value: 24,        suffix: ""  },
-  { label: "Creator Opportunities",   value: 1200,      suffix: "+" },
-  { label: "Wellness Programs",       value: 12,        suffix: ""  },
-  { label: "Commerce Channels",       value: 7,         suffix: ""  },
-  { label: "Strategic Partnerships",  value: 18,        suffix: "+" },
-  { label: "Revenue Infrastructure",  value: 99,        suffix: "%" },
-  { label: "Expansion Readiness",     value: 100,       suffix: "%" },
-];
 
-const ECOSYSTEM_METRICS = [
-  { label: "Creator Ecosystem",     value: 1200, suffix: "+" },
-  { label: "Wellness Programs",     value: 12,   suffix: ""  },
-  { label: "Digital Vault Assets",  value: 340,  suffix: "+" },
-  { label: "Commerce Products",     value: 48,   suffix: ""  },
-  { label: "Active Funnels",        value: 24,   suffix: ""  },
-  { label: "Growth Opportunities",  value: 60,   suffix: "+" },
-];
 
-function useCountUp(target: number, run: boolean, duration = 1200) {
-  const [val, setVal] = useState(0);
-  const raf = useRef<number | null>(null);
-  useEffect(() => {
-    if (!run) { setVal(0); return; }
-    const start = performance.now();
-    const tick = (t: number) => {
-      const p = Math.min(1, (t - start) / duration);
-      const eased = 1 - Math.pow(1 - p, 3);
-      setVal(Math.round(target * eased));
-      if (p < 1) raf.current = requestAnimationFrame(tick);
-    };
-    raf.current = requestAnimationFrame(tick);
-    return () => { if (raf.current) cancelAnimationFrame(raf.current); };
-  }, [target, run, duration]);
-  return val;
-}
 
-function Counter({ value, suffix }: { value: number; suffix: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || seen) return;
-    const io = new IntersectionObserver(([e]) => {
-      if (e.isIntersecting) { setSeen(true); io.disconnect(); }
-    }, { threshold: 0.3 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [seen]);
-  const n = useCountUp(value, seen);
-  const fmt = n >= 1000 ? n.toLocaleString() : String(n);
-  return <div ref={ref} className="font-display font-bold text-gold text-2xl sm:text-3xl leading-none">{fmt}{suffix}</div>;
-}
 
 function Ecosystem() {
   const [hover, setHover] = useState<string | null>(null);
@@ -199,19 +146,13 @@ function Ecosystem() {
         </button>
       </div>
 
-      {/* Investor metrics panel */}
+      {/* Investor evidence panel */}
       {investor && (
         <div className="mt-8 glass-panel rounded-2xl p-5 sm:p-8 relative overflow-hidden animate-fade-in">
           <div className="absolute inset-0 telemetry-grid opacity-20 pointer-events-none" />
-          <div className="relative text-telemetry mb-4">// INSTITUTIONAL METRICS · PLACEHOLDER</div>
-          <div className="relative grid grid-cols-2 sm:grid-cols-4 gap-4">
-            {INVESTOR_METRICS.map((m) => (
-              <div key={m.label} className="glass-panel rounded-xl p-4 border border-gold/20">
-                <Counter value={m.value} suffix={m.suffix} />
-                <div className="text-telemetry mt-2">{m.label}</div>
-              </div>
-            ))}
-          </div>
+          <div className="relative text-telemetry mb-3">// INVESTOR EVIDENCE STATUS</div>
+          <div className="relative font-display text-xl font-semibold">Verified institutional metrics are not connected.</div>
+          <p className="relative mt-2 text-sm text-muted-foreground">This page does not currently have source-backed reach, revenue, funnel, creator or uptime reporting. Numerical claims are withheld until the underlying data sources can be independently verified.</p>
         </div>
       )}
 
@@ -307,14 +248,11 @@ function Ecosystem() {
         </div>
       </div>
 
-      {/* Ecosystem metrics strip */}
-      <div className="mt-10 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        {ECOSYSTEM_METRICS.map((m) => (
-          <div key={m.label} className="glass-panel rounded-xl p-4 border border-gold/15 text-center">
-            <Counter value={m.value} suffix={m.suffix} />
-            <div className="text-telemetry mt-2">{m.label}</div>
-          </div>
-        ))}
+      {/* Operating evidence status */}
+      <div className="mt-10 glass-panel rounded-xl p-5 border border-gold/15">
+        <div className="text-telemetry mb-2">// OPERATING METRICS</div>
+        <div className="font-display font-semibold">Live operating metrics are not connected to verified data sources.</div>
+        <p className="mt-2 text-sm text-muted-foreground">Creator counts, active funnels, revenue, partnerships, uptime and expansion figures are intentionally withheld. Ecosystem nodes below are navigation and capability references, not proof of live execution.</p>
       </div>
 
       {/* Node detail grid */}
